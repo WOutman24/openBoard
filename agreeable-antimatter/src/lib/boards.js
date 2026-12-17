@@ -1,5 +1,7 @@
 import { ANSWER_COUNT, tierByKey, totalPoints } from "./krillion.js";
 import { isValidMusic } from "./music.js";
+import { cleanTheme } from "./themes.js";
+import { generate, isDifficulty } from "./sudoku.js";
 import {
   collection,
   addDoc,
@@ -33,7 +35,7 @@ export async function findUserByUsername(username) {
   return { uid: d.id, ...d.data() };
 }
 
-export async function createBoard(name, memberUids = []) {
+export async function createBoard(name, memberUids = [], theme = "wood") {
   if (!auth.currentUser) throw new Error("You must be logged in to create a board.");
   if (!name.trim()) throw new Error("A board needs a title.");
 
@@ -42,9 +44,24 @@ export async function createBoard(name, memberUids = []) {
     name: name.trim(),
     ownerId: uid,
     members: [...new Set([uid, ...memberUids])],
+    theme: cleanTheme(theme),
     createdAt: serverTimestamp(),
   });
   return ref.id;
+}
+
+// Owner only: change a board's title, frame theme and member list in one go.
+// memberUids is everyone EXCEPT the owner; the owner always stays on the board.
+export async function updateBoard(boardId, { name, theme, memberUids }) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+  if (!name.trim()) throw new Error("A board needs a title.");
+
+  const uid = auth.currentUser.uid;
+  await updateDoc(doc(db, "boards", boardId), {
+    name: name.trim(),
+    theme: cleanTheme(theme),
+    members: [...new Set([uid, ...memberUids])],
+  });
 }
 
 export async function getMyBoards() {
@@ -87,12 +104,17 @@ export const POST_LIMITS = {
   imageChars: 700000, // keeps a photo well under Firestore's 1MB document limit
   defaultHours: 24, // how long a post stays on the board
   maxHours: 120, // 5 days: the longest a post can stay
+  maxCountdownDays: 30, // a countdown can point up to this far ahead
 };
 
 const clamp01 = (n) => Math.min(1, Math.max(0, Number(n) || 0));
 
 // The post types that are games. The board's game widget offers one button per entry.
 export const GAME_TYPES = ["ttt", "dots", "c4"];
+// Puzzle games that work differently from the two-player ones above (no seats or turns).
+// Hangman: the poster picks a secret word, everyone else guesses letters. Sudoku: one shared grid.
+export const PUZZLE_TYPES = ["hangman", "sudoku"];
+export const HANGMAN_MAX_WRONG = 6;
 
 // The starting state of a game post.
 //   turn: "X" or "O". winner: "", "X", "O" or "draw".
@@ -113,7 +135,7 @@ function newGameFields(type) {
 // Saves a post on a board. x and y are the post's center, as a fraction (0 to 1) of the board.
 export async function createPost(boardId, post) {
   if (!auth.currentUser) throw new Error("You must be logged in.");
-  if (!["note", "list", "photo", "draw", "krillion", "poll", "music", ...GAME_TYPES].includes(post.type)) throw new Error("Unknown post type.");
+  if (!["note", "list", "photo", "draw", "krillion", "poll", "music", "countdown", ...PUZZLE_TYPES, ...GAME_TYPES].includes(post.type)) throw new Error("Unknown post type.");
 
   const clean = {
     type: post.type,
@@ -125,7 +147,7 @@ export async function createPost(boardId, post) {
     createdAt: serverTimestamp(),
     z: Math.floor(Date.now() / 1000), // stacking order: a higher number sits on top (new posts go on top)
     // how long it stays on the board, in hours. Games are always 24; other posts can ask for up to 5 days.
-    lifespanHours: GAME_TYPES.includes(post.type)
+    lifespanHours: GAME_TYPES.includes(post.type) || PUZZLE_TYPES.includes(post.type)
       ? POST_LIMITS.defaultHours
       : Math.min(POST_LIMITS.maxHours, Math.max(1, Math.round(Number(post.lifespanHours)) || POST_LIMITS.defaultHours)),
   };
@@ -150,6 +172,29 @@ export async function createPost(boardId, post) {
     clean.title = clean.title || "Untitled tape";
     const me = await getDoc(doc(db, "users", auth.currentUser.uid));
     clean.authorName = me.exists() ? String(me.data().displayName || "").slice(0, 40) : "";
+  } else if (post.type === "hangman") {
+    // the secret word (letters only) and the letters guessed so far
+    const word = String(post.word || "").toUpperCase().replace(/[^A-Z]/g, "");
+    if (word.length < 3 || word.length > 12) throw new Error("Pick a word with 3 to 12 letters.");
+    const me = await getDoc(doc(db, "users", auth.currentUser.uid));
+    clean.title = "";
+    clean.word = word;
+    clean.guesses = [];
+    clean.authorName = me.exists() ? String(me.data().displayName || "").slice(0, 40) : "";
+  } else if (post.type === "sudoku") {
+    // starts with no puzzle: the first person to click a difficulty on the board makes it (see startSudoku)
+    clean.title = "";
+    clean.phase = "choose";
+  } else if (post.type === "countdown") {
+    // a countdown to one moment in time. target is milliseconds since 1970, so every viewer's screen
+    // shows the same moment in their own time zone. The post stays until a day after the event.
+    const target = Math.round(Number(post.target));
+    const now = Date.now();
+    if (!(target > now + 60000)) throw new Error("Pick a date and time in the future.");
+    if (target > now + POST_LIMITS.maxCountdownDays * 86400000) throw new Error("That is too far away.");
+    clean.target = target;
+    clean.title = clean.title || "Countdown";
+    clean.lifespanHours = Math.min(POST_LIMITS.maxCountdownDays * 24, Math.ceil((target - now) / 3600000) + 24);
   } else if (post.type === "poll") {
     // a question (the title) and 2 to 5 choices. votes maps each voter's id to the number of the choice they picked.
     clean.options = (post.items || [])
@@ -350,6 +395,64 @@ export async function votePoll(boardId, postId, optionIndex) {
   });
 }
 
+// ---------- hangman ----------
+// Guess one letter. The poster can't guess their own word. Returns "ok", "mine", "done", "guessed" or "bad".
+export async function guessLetter(boardId, postId, letter) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+  const uid = auth.currentUser.uid;
+  const ref = postRef(boardId, postId);
+  const L = String(letter).toUpperCase();
+  return await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists() || snap.data().type !== "hangman") return "bad";
+    const game = snap.data();
+    if (!/^[A-Z]$/.test(L)) return "bad";
+    if (game.authorId === uid) return "mine";
+    const guesses = game.guesses || [];
+    const wrong = guesses.filter((g) => !game.word.includes(g)).length;
+    const won = [...game.word].every((c) => guesses.includes(c));
+    if (won || wrong >= HANGMAN_MAX_WRONG) return "done";
+    if (guesses.includes(L)) return "guessed";
+    tx.update(ref, { guesses: [...guesses, L] });
+    return "ok";
+  });
+}
+
+// ---------- sudoku ----------
+// The first click on a difficulty makes the puzzle (in this browser) and saves it for everyone.
+// entries is the grid as it is now: the given squares plus everyone's numbers ("0" = empty).
+export async function startSudoku(boardId, postId, difficulty) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+  if (!isDifficulty(difficulty)) return "bad";
+  const ref = postRef(boardId, postId);
+  const { puzzle, solution } = generate(difficulty);
+  return await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists() || snap.data().type !== "sudoku") return "bad";
+    if (snap.data().phase === "play") return "started"; // someone else got there first
+    tx.update(ref, { phase: "play", difficulty, puzzle, solution, entries: puzzle, startedAt: serverTimestamp(), solvedAt: null });
+    return "ok";
+  });
+}
+
+// Puts a digit (1-9) in a square, or clears it (0). The given squares can't be changed.
+export async function setSudokuCell(boardId, postId, index, digit) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+  const ref = postRef(boardId, postId);
+  return await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists() || snap.data().type !== "sudoku") return "bad";
+    const game = snap.data();
+    if (game.phase !== "play" || !Number.isInteger(index) || index < 0 || index > 80 || !(digit >= 0 && digit <= 9)) return "bad";
+    if (game.puzzle[index] !== "0") return "locked";
+    if (game.entries === game.solution) return "done";
+    const entries = game.entries.slice(0, index) + digit + game.entries.slice(index + 1);
+    // the moment the last square is filled in correctly, the finishing time is saved
+    tx.update(ref, entries === game.solution ? { entries, solvedAt: serverTimestamp() } : { entries });
+    return "ok";
+  });
+}
+
 // The four lines around a dots-and-boxes box (box 0-8, left to right, top to bottom)
 function boxEdges(box) {
   const r = Math.floor(box / 3);
@@ -412,6 +515,10 @@ export async function playEdge(boardId, postId, edge, displayName) {
 // Clears a game for another round (the same two players keep their seats).
 export async function resetGame(boardId, postId, type) {
   if (!auth.currentUser) throw new Error("You must be logged in.");
+  if (type === "sudoku") {
+    await updateDoc(postRef(boardId, postId), { phase: "choose", difficulty: "", puzzle: "", solution: "", entries: "", startedAt: null, solvedAt: null });
+    return;
+  }
   const fresh = newGameFields(type);
   const board = type === "dots" ? { edges: fresh.edges, boxes: fresh.boxes } : { cells: fresh.cells };
   await updateDoc(postRef(boardId, postId), { ...board, turn: "X", winner: "" });
@@ -424,6 +531,26 @@ export async function movePost(boardId, postId, x, y, z) {
   const changes = { x: clamp01(x), y: clamp01(y) };
   if (Number.isFinite(z)) changes.z = z;
   await updateDoc(postRef(boardId, postId), changes);
+}
+
+// ---------- strings ----------
+// A string ties two posts together (like on a detective board). It is saved as a "links" list on the post
+// it was started from, so it needs no extra database rules. Anyone on the board can tie or cut a string.
+export const MAX_STRINGS = 15;
+
+export async function addString(boardId, fromId, toId) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+  if (fromId === toId) throw new Error("A string needs two different posts.");
+  await updateDoc(postRef(boardId, fromId), { links: arrayUnion(toId) });
+}
+
+// A string could be saved on either of its two posts, so cut it from both.
+export async function removeString(boardId, aId, bId) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+  await Promise.allSettled([
+    updateDoc(postRef(boardId, aId), { links: arrayRemove(bId) }),
+    updateDoc(postRef(boardId, bId), { links: arrayRemove(aId) }),
+  ]);
 }
 
 // Sets a post on fire. This only records WHEN and WHERE: every open board sees the change

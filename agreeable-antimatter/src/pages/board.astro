@@ -11,6 +11,12 @@
   </head>
   <body>
     <main class="board">
+      <!-- night: darkens the board at night (by the viewer's own clock), lit by lamps you can't see -->
+      <div class="night" id="night" aria-hidden="true">
+        <div class="night-dark"></div>
+        <div class="night-glow"></div>
+      </div>
+
       <!-- title banner -->
       <header class="banner">
         <h1 class="banner-paper" id="board-title"></h1>
@@ -126,6 +132,25 @@
                 </g>
               </svg>
             </button>
+            <button type="button" class="game-opt" data-game="hangman" aria-label="Hangman">
+              <span class="game-label">Hangman</span>
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+                <path d="M14 52h22M20 52V12h22v8" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="42" cy="26" r="5" fill="none" stroke="#d32f2f" stroke-width="3" />
+                <path d="M42 31v11M42 35l-6 5M42 35l6 5M42 42l-5 8M42 42l5 8" fill="none" stroke="#d32f2f" stroke-width="2.5" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button type="button" class="game-opt" data-game="sudoku" aria-label="Sudoku">
+              <span class="game-label">Sudoku</span>
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+                <path d="M23.3 6v52M40.6 6v52M6 23.3h52M6 40.6h52" stroke="#111" stroke-width="2.5" />
+                <g font-family="Patrick Hand, cursive" font-size="13" font-weight="700" fill="#111" text-anchor="middle">
+                  <text x="14.7" y="19">5</text><text x="49.3" y="19">3</text><text x="32" y="36.5">8</text><text x="14.7" y="53.5">2</text><text x="49.3" y="53.5">7</text>
+                </g>
+              </svg>
+            </button>
             <button type="button" class="game-opt" data-game="dots" aria-label="Dots and boxes">
               <span class="game-label">Dots and boxes</span>
               <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -154,6 +179,16 @@
             </svg>
           </button>
         </div>
+
+        <button type="button" class="tool" id="string-btn" aria-label="String" title="Tie a string between two posts">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M12 46C20 20 44 20 52 46" fill="none" stroke="#c62828" stroke-width="3.5" stroke-linecap="round" />
+            <circle cx="12" cy="46" r="8" fill="#e53935" stroke="#2b2410" stroke-width="2.5" />
+            <circle cx="9.5" cy="43.5" r="2.2" fill="#ffb3ad" />
+            <circle cx="52" cy="46" r="8" fill="#e53935" stroke="#2b2410" stroke-width="2.5" />
+            <circle cx="49.5" cy="43.5" r="2.2" fill="#ffb3ad" />
+          </svg>
+        </button>
 
         <button type="button" class="tool" id="burn-btn" aria-label="Burn a post" title="Burn a post">
           <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -189,14 +224,21 @@
         movePost,
         burnPost,
         deletePost,
+        addString,
+        removeString,
+        guessLetter,
+        startSudoku,
+        setSudokuCell,
+        MAX_STRINGS,
         lifeProgress,
       } from "../lib/boards.js";
-      import { buildPostElement, setViewer } from "../lib/postView.js";
+      import { buildPostElement, setViewer, selectSudokuCell, getSudokuCell } from "../lib/postView.js";
       import { stopMusicFor } from "../lib/musicPlayer.js";
       import { playTrashSound } from "../lib/sounds.js";
       import { burnAway } from "../lib/burn.js";
       import { installCrumple, applyCrumple } from "../lib/crumple.js";
       import "../styles/posts.css";
+      import "../styles/themes.css";
 
       // The board's ID travels in the address: /board?id=abc123
       const boardId = new URLSearchParams(window.location.search).get("id");
@@ -307,6 +349,7 @@
           finished = true;
           holder?.remove();
           placed.delete(id);
+          drawStrings();
           try {
             await deletePost(boardId, id);
           } catch (e) {
@@ -351,6 +394,7 @@
             old?.remove();
             placed.delete(post.id);
             postData.delete(post.id);
+            drawStrings();
             continue;
           }
           const before = postData.get(post.id);
@@ -375,7 +419,149 @@
           else postsLayer.appendChild(holder);
           placed.set(post.id, holder);
         }
+        drawStrings();
       }
+
+      // ---------- strings: red string tied between two posts ----------
+      // Each string is saved on one of its posts as a "links" list (see addString in boards.js).
+      // The pins are the posts' own red tacks; the string runs from tack to tack.
+      let stringFrom = null; // the first post clicked while tying a string
+      const SVGNS = "http://www.w3.org/2000/svg";
+
+      // every string whose two posts are both on the board right now: [[idA, idB], ...]
+      function stringList() {
+        const seen = new Set();
+        const list = [];
+        for (const [id, post] of postData) {
+          if (!placed.has(id)) continue;
+          for (const other of post.links || []) {
+            if (!placed.has(other)) continue;
+            const key = [id, other].sort().join("|");
+            if (seen.has(key)) continue;
+            seen.add(key);
+            list.push([id, other]);
+          }
+        }
+        return list;
+      }
+
+      // where a post's tack is, in pixels on the posts layer. Measured from the post as it is drawn right now
+      // (so strings follow drags, tilt and size changes)
+      function tackOf(id) {
+        const layer = postsLayer.getBoundingClientRect();
+        const r = placed.get(id).getBoundingClientRect();
+        return { x: r.left + r.width / 2 - layer.left, y: r.top + 3 * boardScale() / 0.82 - layer.top };
+      }
+
+      function svgEl(tag, attrs) {
+        const e = document.createElementNS(SVGNS, tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        return e;
+      }
+
+      // Each string gets its own drawing layer, stacked just above the higher of its two posts. So a post
+      // that sits on top of both of them covers the string, like a real string lying on the board.
+      const zOf = (id) => parseInt(placed.get(id).style.zIndex, 10) || 0;
+      function stringLayer(z) {
+        const svg = svgEl("svg", { class: "strings", "aria-hidden": "true" });
+        svg.style.zIndex = z;
+        postsLayer.appendChild(svg);
+        return svg;
+      }
+
+      function drawStrings() {
+        postsLayer.querySelectorAll(".strings").forEach((e) => e.remove());
+        for (const [a, b] of stringList()) {
+          const p = tackOf(a);
+          const q = tackOf(b);
+          const layer = stringLayer(Math.max(zOf(a), zOf(b)) + 1);
+          // the string sags a little, like it is hanging between two pins
+          const sag = Math.min(70, Math.hypot(q.x - p.x, q.y - p.y) * 0.18);
+          const d = "M" + p.x + " " + p.y + " Q" + (p.x + q.x) / 2 + " " + ((p.y + q.y) / 2 + sag) + " " + q.x + " " + q.y;
+          layer.appendChild(svgEl("path", { d, class: "string-shadow", transform: "translate(2 4)" }));
+          layer.appendChild(svgEl("path", { d, class: "string-line" }));
+          const hit = svgEl("path", { d, class: "string-hit" }); // a wide invisible line, easy to click
+          hit.dataset.a = a;
+          hit.dataset.b = b;
+          layer.appendChild(hit);
+        }
+        if (stringFrom && placed.has(stringFrom)) {
+          const t = tackOf(stringFrom);
+          const layer = stringLayer(zOf(stringFrom) + 1);
+          layer.appendChild(svgEl("circle", { cx: t.x, cy: t.y, r: 13 * boardScale() / 0.82, class: "string-pick" }));
+        }
+      }
+
+      // clicking posts in string mode: first one picks it up, second one ties the string
+      async function stringClick(postId) {
+        if (!stringFrom) {
+          stringFrom = postId;
+          drawStrings();
+          flash("Now click the post to tie it to");
+          return;
+        }
+        if (stringFrom === postId) {
+          stringFrom = null;
+          drawStrings();
+          refreshHint();
+          return;
+        }
+        const from = stringFrom;
+        stringFrom = null;
+        if (stringList().some(([a, b]) => (a === from && b === postId) || (a === postId && b === from))) {
+          drawStrings();
+          flash("Those two are already tied together");
+          return;
+        }
+        if (stringList().length >= MAX_STRINGS) {
+          drawStrings();
+          flash("That's the most strings (" + MAX_STRINGS + "). Cut one first");
+          return;
+        }
+        try {
+          await addString(boardId, from, postId);
+          flash("Tied!");
+        } catch (e) {
+          console.error("Couldn't tie the string:", e);
+          flash("Couldn't tie that string");
+        }
+        drawStrings();
+      }
+
+      postsLayer.addEventListener("click", async (event) => {
+        const hit = event.target.closest(".string-hit");
+        if (!hit || mode !== "string") return;
+        try {
+          await removeString(boardId, hit.dataset.a, hit.dataset.b);
+          flash("Cut the string");
+        } catch (e) {
+          console.error("Couldn't cut the string:", e);
+          flash("Couldn't cut that string");
+        }
+      });
+
+      // ---------- night: the board gets dark in the evening, lit by lamps you can't see ----------
+      // It follows each viewer's own clock, so people in different time zones each see their own evening.
+      // Add ?night=1 (or any number from 0 to 1) to the address to preview it at any time of day.
+      const nightEl = document.querySelector("#night");
+      function nightLevel(now = new Date()) {
+        const h = now.getHours() + now.getMinutes() / 60;
+        if (h >= 20 || h < 5) return 1;
+        if (h >= 18) return (h - 18) / 2; // dusk: 6pm to 8pm
+        if (h < 7) return (7 - h) / 2; // dawn: 5am to 7am
+        return 0;
+      }
+      function updateNight() {
+        const forced = new URLSearchParams(window.location.search).get("night");
+        const level = forced !== null && forced !== "" ? Math.min(1, Math.max(0, Number(forced) || 0)) : nightLevel();
+        nightEl.style.setProperty("--night", level);
+      }
+      updateNight();
+      setInterval(updateNight, 60000);
+
+      // posts change height when fonts or photos finish loading, which moves their tacks
+      document.fonts?.ready.then(drawStrings);
+      postsLayer.addEventListener("load", drawStrings, true);
 
       // ---------- tools: the pencil and the lighter ----------
       const mainEl = document.querySelector(".board");
@@ -383,6 +569,7 @@
       const hint = document.querySelector("#mode-hint");
       const drawBtn = document.querySelector("#draw-btn");
       const burnBtn = document.querySelector("#burn-btn");
+      const stringBtn = document.querySelector("#string-btn");
 
       const moveBtn = document.querySelector("#move-btn");
       const trashBtn = document.querySelector("#trash-btn");
@@ -425,6 +612,10 @@
         mainEl.classList.toggle("drawing-mode", mode === "draw");
         mainEl.classList.toggle("burn-mode", mode === "burn");
         mainEl.classList.toggle("move-mode", mode === "move");
+        mainEl.classList.toggle("string-mode", mode === "string");
+        stringBtn.classList.toggle("active", mode === "string");
+        stringFrom = null; // leaving (or entering) the string tool forgets a half-tied string
+        drawStrings();
         drawBtn.classList.toggle("active", mode === "draw");
         burnBtn.classList.toggle("active", mode === "burn");
         moveBtn.classList.toggle("active", mode === "move");
@@ -440,6 +631,7 @@
         hint.textContent =
           mode === "draw" ? "Pick a color, then draw on any drawing paper" :
           mode === "burn" ? "Click a post to burn it (it grows back)" :
+          mode === "string" ? "Click a post, then another to tie a string between them. Click a string to cut it" :
           mode === "move" ? "Drag a post to move it, or drop it on the trash can to throw it away" : "";
       }
 
@@ -468,7 +660,84 @@
         full: "That column is full",
         already: "You already voted on that poll",
         over: "That game is over. Press Play again",
+        mine: "You picked the word, so you can't guess it",
+        done: "That game is over",
+        guessed: "That letter was already guessed",
+        locked: "That number is part of the puzzle",
       };
+
+      // ---------- hangman and sudoku ----------
+      let lastSudoku = null; // the sudoku you last clicked a square on (so the keyboard knows where numbers go)
+
+      async function tryGuess(postId, keyEl) {
+        if (keyEl.classList.contains("used")) return;
+        try {
+          const result = await guessLetter(boardId, postId, keyEl.dataset.letter);
+          if (GAME_MESSAGES[result]) flash(GAME_MESSAGES[result]);
+        } catch (e) {
+          console.error("Couldn't guess:", e);
+          flash("Couldn't save that guess");
+        }
+      }
+
+      async function enterDigit(postId, n) {
+        const index = getSudokuCell(postId);
+        if (index === undefined) {
+          flash("Pick a square first");
+          return;
+        }
+        try {
+          const result = await setSudokuCell(boardId, postId, index, n);
+          if (GAME_MESSAGES[result]) flash(GAME_MESSAGES[result]);
+        } catch (e) {
+          console.error("Couldn't save the number:", e);
+          flash("Couldn't save that number");
+        }
+      }
+
+      // returns true if the click was on part of a sudoku post
+      async function sudokuAction(postId, target) {
+        const diff = target.closest(".sd-diff");
+        if (diff) {
+          try {
+            const result = await startSudoku(boardId, postId, diff.dataset.diff);
+            if (result === "started") flash("Someone already started this one");
+          } catch (e) {
+            console.error("Couldn't start the puzzle:", e);
+            flash("Couldn't start the puzzle");
+          }
+          return true;
+        }
+        const cell = target.closest(".sd-cell");
+        if (cell) {
+          const post = postData.get(postId);
+          const index = Number(cell.dataset.cell);
+          if (!post || !post.puzzle) return true;
+          if (post.puzzle[index] !== "0") {
+            flash(GAME_MESSAGES.locked);
+            return true;
+          }
+          selectSudokuCell(postId, index);
+          lastSudoku = postId;
+          putBack(postId); // redraw so the square lights up
+          return true;
+        }
+        const key = target.closest(".sd-key");
+        if (key) {
+          lastSudoku = postId;
+          enterDigit(postId, Number(key.dataset.n));
+          return true;
+        }
+        return false;
+      }
+
+      // with a sudoku square picked, number keys fill it in (and Backspace clears it)
+      window.addEventListener("keydown", (event) => {
+        if (mode || !lastSudoku || !postData.has(lastSudoku)) return;
+        if (event.target.closest?.("input, textarea, select") || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (/^[0-9]$/.test(event.key)) enterDigit(lastSudoku, Number(event.key));
+        else if (event.key === "Backspace" || event.key === "Delete") enterDigit(lastSudoku, 0);
+      });
 
       // ---------- the trash can ----------
 
@@ -557,6 +826,7 @@
         const holder = holderFor(latest);
         old.replaceWith(holder);
         placed.set(postId, holder);
+        drawStrings();
       }
 
       // Plays a tic-tac-toe square. The mark appears right away; if the move turns out not to be
@@ -666,6 +936,7 @@
 
       drawBtn.addEventListener("click", () => setMode("draw"));
       burnBtn.addEventListener("click", () => setMode("burn"));
+      stringBtn.addEventListener("click", () => setMode("string"));
       moveBtn.addEventListener("click", () => setMode("move"));
       trashBtn.addEventListener("click", () => {
         // the trash works with the hand: pick it up if it isn't already, then drag a post onto the can
@@ -790,6 +1061,10 @@
           });
           return;
         }
+        if (mode === "string") {
+          stringClick(postId);
+          return;
+        }
         if (mode) return; // the pencil only draws
 
         // tick or untick a to-do item
@@ -799,6 +1074,19 @@
           const nowChecked = !item.classList.contains("done");
           setListItemChecked(boardId, postId, index, nowChecked).catch(console.error);
           return;
+        }
+
+        // sudoku and hangman act on press (below); this is the keyboard (Enter or Space on a focused button)
+        if (event.detail === 0) {
+          const hangKey = event.target.closest(".hm-key");
+          if (hangKey) {
+            tryGuess(postId, hangKey);
+            return;
+          }
+          if (event.target.closest(".sd-diff, .sd-cell, .sd-key")) {
+            sudokuAction(postId, event.target);
+            return;
+          }
         }
 
         // a tic-tac-toe square: mouse and touch are handled on press (below); this is the keyboard
@@ -839,6 +1127,9 @@
         if (column) tryColumn(holder.dataset.id, column);
         const choice = event.target.closest(".poll-opt");
         if (choice) tryVote(holder.dataset.id, choice);
+        const hangKey = event.target.closest(".hm-key");
+        if (hangKey) tryGuess(holder.dataset.id, hangKey);
+        if (event.target.closest(".sd-diff, .sd-cell, .sd-key")) sudokuAction(holder.dataset.id, event.target);
       });
 
       // The hand: press on any post and drag it somewhere else. It is saved when you let go,
@@ -886,6 +1177,7 @@
           y = Math.min(0.97, Math.max(0.03, f.y - offsetY));
           holder.style.left = x * 100 + "%";
           holder.style.top = y * 100 + "%";
+          drawStrings(); // strings follow the post
         };
         const onUp = async (e) => {
           holder.removeEventListener("pointermove", onMove);
@@ -922,6 +1214,7 @@
         for (const holder of placed.values()) {
           holder.style.transform = "translate(-50%, -50%) scale(" + boardScale() + ")";
         }
+        drawStrings();
       });
 
       peopleBtn.addEventListener("click", () => {
@@ -958,6 +1251,7 @@
           return;
         }
 
+        if (board.theme) mainEl.dataset.theme = board.theme; // frame theme chosen by the owner
         titleEl.textContent = board.name;
         document.title = board.name + " - openBoard";
 
@@ -1052,6 +1346,91 @@
   .placed.lifted {
     cursor: grabbing;
     filter: drop-shadow(8px 14px 10px rgba(0, 0, 0, 0.4));
+  }
+  /* sudoku posts are wider than the others */
+  .placed:has(.post-sudoku) {
+    width: 300px;
+  }
+  .string-mode .placed {
+    cursor: pointer;
+  }
+  .string-mode .placed .post * {
+    pointer-events: none; /* with the string in hand, a click picks the post instead of using it */
+  }
+  .strings {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .string-line {
+    fill: none;
+    stroke: #c62828;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+  }
+  .string-shadow {
+    fill: none;
+    stroke: rgba(0, 0, 0, 0.3);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    filter: blur(1.5px);
+  }
+  .string-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 16;
+    stroke-linecap: round;
+  }
+  .string-mode .string-hit {
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+  .string-mode .string-hit:hover {
+    stroke: rgba(255, 255, 255, 0.35);
+  }
+  .string-pick {
+    fill: none;
+    stroke: #fff3a0;
+    stroke-width: 3;
+    filter: drop-shadow(0 0 6px #ffe36b);
+  }
+
+  /* night: dark all over except three pools of warm light from lamps hanging above the board */
+  .night {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: var(--night, 0);
+    transition: opacity 3s;
+  }
+  .night-dark {
+    position: absolute;
+    inset: 0;
+    background: rgba(6, 10, 38, 0.68);
+    --pool: transparent 0 22%, #000 100%;
+    -webkit-mask-image:
+      radial-gradient(ellipse 30% 100% at 17% -6%, var(--pool)),
+      radial-gradient(ellipse 30% 100% at 50% -6%, var(--pool)),
+      radial-gradient(ellipse 30% 100% at 83% -6%, var(--pool));
+    mask-image:
+      radial-gradient(ellipse 30% 100% at 17% -6%, var(--pool)),
+      radial-gradient(ellipse 30% 100% at 50% -6%, var(--pool)),
+      radial-gradient(ellipse 30% 100% at 83% -6%, var(--pool));
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+  .night-glow {
+    position: absolute;
+    inset: 0;
+    mix-blend-mode: screen;
+    background:
+      radial-gradient(ellipse 24% 70% at 17% -6%, rgba(255, 196, 110, 0.32), transparent 72%),
+      radial-gradient(ellipse 24% 70% at 50% -6%, rgba(255, 196, 110, 0.32), transparent 72%),
+      radial-gradient(ellipse 24% 70% at 83% -6%, rgba(255, 196, 110, 0.32), transparent 72%);
   }
   .move-mode .placed .post * {
     pointer-events: none; /* while moving, the whole post is just a handle */

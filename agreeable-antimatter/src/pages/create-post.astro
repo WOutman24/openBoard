@@ -57,6 +57,18 @@
             <small id="music-status"></small>
           </div>
 
+          <div class="field" id="word-field" hidden>
+            <span>Secret word</span>
+            <input id="f-word" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" />
+            <small id="word-status">3 to 12 letters, no spaces. Keep it secret!</small>
+          </div>
+
+          <div class="field" id="when-field" hidden>
+            <span>Counting down to</span>
+            <input id="f-when" type="datetime-local" />
+            <small id="when-status">Everyone sees it in their own time zone.</small>
+          </div>
+
           <div class="field" id="krill-field" hidden>
             <span>Your Krillion results</span>
             <textarea id="f-krill" rows="5" placeholder="Paste the text from Krillion's share button"></textarea>
@@ -65,7 +77,7 @@
             <input id="f-beaten" type="number" min="0" max="100" step="1" placeholder="e.g. 82" />
           </div>
 
-          <label class="field">
+          <label class="field" id="life-field">
             <span>Stays on the board for</span>
             <select id="f-life">
               <option value="24">1 day</option>
@@ -99,8 +111,9 @@
 
     <script>
       import "../styles/posts.css";
+      import "../styles/themes.css";
       import { onUserChanged, getProfile } from "../lib/auth.js";
-      import { getBoard, createPost, POST_LIMITS, GAME_TYPES } from "../lib/boards.js";
+      import { getBoard, createPost, POST_LIMITS, GAME_TYPES, PUZZLE_TYPES } from "../lib/boards.js";
       import { buildPostElement } from "../lib/postView.js";
       import { parseKrillion } from "../lib/krillion.js";
       import { parseMusicLink, fetchMusicTitle } from "../lib/music.js";
@@ -132,6 +145,11 @@
       const titleField = $("#title-field");
       const krillField = $("#krill-field");
       const musicField = $("#music-field");
+      const whenField = $("#when-field");
+      const wordField = $("#word-field");
+      const wordInput = $("#f-word");
+      const whenInput = $("#f-when");
+      const lifeField = $("#life-field");
       const musicInput = $("#f-music");
       const musicStatus = $("#music-status");
       const krillInput = $("#f-krill");
@@ -155,6 +173,8 @@
         image: "",
         authorName: "", // krillion: shown on the top line (filled in once we know who you are)
         music: null, // music: { provider, kind, id } once a link has been read
+        word: "", // hangman: the secret word
+        target: 0, // countdown: the moment it counts down to (ms since 1970)
         day: 0, // krillion: which day's puzzle
         tiers: null, // krillion: the 7 answers' rarity tiers
         beaten: "", // krillion: % of players beaten (optional)
@@ -174,6 +194,7 @@
         { type: "photo", label: "Photo", sample: { type: "photo", title: "Title" } },
         { type: "draw", label: "Draw paper", sample: { type: "draw", title: "Title" } },
         { type: "poll", label: "Poll", sample: { type: "poll", title: "Pizza for lunch?", options: ["Yes", "Obviously", "Pineapple"], votes: { a: 0, b: 0, c: 0, d: 1, e: 1, f: 2 } } },
+        { type: "countdown", label: "Countdown", sample: { type: "countdown", title: "Trip!" } },
         { type: "music", label: "Music", sample: { type: "music", title: "Summer Mix" } },
         { type: "krillion", label: "Krillion", sample: { type: "krillion", day: 155, tiers: ["schooler", "schooler", "rare", "schooler", "schooler", "rare", "deepcut"], beaten: 82 } },
       ];
@@ -224,6 +245,8 @@
         krillion: "Share your Krillion",
         poll: "Ask a question",
         music: "Share a song",
+        countdown: "Start a countdown",
+        hangman: "Pick the secret word",
       };
 
       function showStep(name) {
@@ -243,6 +266,9 @@
         if (name === "place") drawGhost();
       }
 
+      // the two-player games and sudoku have nothing to customize, so they go straight to picking a spot
+      const skipsForm = (type) => GAME_TYPES.includes(type) || type === "sudoku";
+
       function chooseType(type) {
         if (draft.type !== type) {
           // a new type starts with empty fields
@@ -252,6 +278,10 @@
           draft.items = type === "poll" ? ["", ""] : [""];
           draft.image = "";
           draft.day = 0;
+          draft.target = 0;
+          whenInput.value = "";
+          draft.word = "";
+          wordInput.value = "";
           draft.music = null;
           stopMusic();
           musicInput.value = "";
@@ -267,7 +297,7 @@
           imageStatus.textContent = "";
           clearCanvas();
         }
-        titleLabel.textContent = type === "list" ? "List title" : type === "poll" ? "Question" : type === "music" ? "Song name (on the label)" : "Title";
+        titleLabel.textContent = type === "countdown" ? "What is it for?" : type === "list" ? "List title" : type === "poll" ? "Question" : type === "music" ? "Song name (on the label)" : "Title";
         titleInput.maxLength = type === "poll" ? POST_LIMITS.question : type === "music" ? POST_LIMITS.song : POST_LIMITS.title;
         itemsLabel.textContent = type === "poll" ? "Choices (up to " + POST_LIMITS.maxOptions + ")" : "Items";
         addItemBtn.textContent = type === "poll" ? "+ Add choice" : "+ Add item";
@@ -275,14 +305,18 @@
         itemsField.hidden = type !== "list" && type !== "poll";
         imageField.hidden = type !== "photo";
         drawField.hidden = type !== "draw";
-        titleField.hidden = type === "krillion" || type === "music"; // krillion's title is made from the poster's name, a cassette's from the song
+        titleField.hidden = type === "krillion" || type === "music" || type === "hangman"; // krillion's title is made from the poster's name, a cassette's from the song
         krillField.hidden = type !== "krillion";
         musicField.hidden = type !== "music";
+        whenField.hidden = type !== "countdown";
+        wordField.hidden = type !== "hangman";
+        lifeField.hidden = type === "countdown" || type === "hangman"; // a countdown stays until a day after the big moment
+        whenInput.min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
         drawItemRows();
         updateCounts();
         drawPreview();
         // games have nothing to customize, so they go straight to picking a spot
-        showStep(GAME_TYPES.includes(type) ? "place" : "form");
+        showStep(skipsForm(type) ? "place" : "form");
       }
 
       // ---------- step 2: the form ----------
@@ -295,6 +329,20 @@
         preview.innerHTML = "";
         preview.appendChild(buildPostElement(draft, true));
       }
+
+      // hangman: only letters, shown in capitals
+      wordInput.addEventListener("input", () => {
+        draft.word = wordInput.value.toUpperCase().replace(/[^A-Z]/g, "");
+        wordInput.value = draft.word;
+        drawPreview();
+      });
+
+      // countdown: the date and time come from the picker (read in this person's own time zone)
+      whenInput.addEventListener("input", () => {
+        const t = new Date(whenInput.value).getTime();
+        draft.target = Number.isFinite(t) ? t : 0;
+        drawPreview();
+      });
 
       // krillion: read the pasted share text as you type
       krillInput.addEventListener("input", () => {
@@ -546,6 +594,9 @@
         if (draft.type === "music" && !draft.music) return "Paste a YouTube or Spotify link first";
         if (draft.type === "poll" && !draft.title.trim()) return "Write a question";
         if (draft.type === "poll" && draft.items.filter((t) => t.trim()).length < 2) return "Add at least two choices";
+        if (draft.type === "hangman" && (draft.word.length < 3 || draft.word.length > 12)) return "Pick a word with 3 to 12 letters";
+        if (draft.type === "countdown" && !(draft.target > Date.now() + 60000)) return "Pick a date and time in the future";
+        if (draft.type === "countdown" && draft.target > Date.now() + POST_LIMITS.maxCountdownDays * 86400000) return "Pick a date within " + POST_LIMITS.maxCountdownDays + " days";
         if (draft.type === "krillion" && !draft.tiers) return "Paste your Krillion results first";
         return "";
       }
@@ -590,7 +641,7 @@
 
       // ---------- buttons ----------
       backBtn.addEventListener("click", () => {
-        if (step === "place") showStep(GAME_TYPES.includes(draft.type) ? "type" : "form");
+        if (step === "place") showStep(skipsForm(draft.type) ? "type" : "form");
         else if (step === "form") showStep("type");
         else window.location.href = "/board?id=" + boardId;
       });
@@ -613,7 +664,9 @@
           window.location.href = "/board?id=" + boardId;
         } catch (e) {
           console.error(e);
-          error.textContent = "Couldn't stick it. Try again.";
+          error.textContent = e.code === "permission-denied" && draft.type === "countdown"
+            ? "That countdown is longer than the board rules allow. Try one under 4 days away."
+            : "Couldn't stick it. Try again.";
           nextBtn.disabled = false;
         }
       });
@@ -639,9 +692,10 @@
         try {
           const board = await getBoard(boardId);
           if (!board) throw new Error("Board not found");
+          if (board.theme) document.querySelector(".board").dataset.theme = board.theme;
           // the board's game widget opens this page with ?type=ttt (or dots) to skip the type choice
           const wanted = new URLSearchParams(window.location.search).get("type");
-          if (GAME_TYPES.includes(wanted)) chooseType(wanted);
+          if (GAME_TYPES.includes(wanted) || PUZZLE_TYPES.includes(wanted)) chooseType(wanted);
           else showStep("type");
         } catch (e) {
           console.error(e);
@@ -837,6 +891,9 @@
   }
 
   /* step 3: the spot picker */
+  .ghost:has(.post-sudoku) {
+    width: 300px;
+  }
   .ghost {
     position: absolute;
     width: 220px;

@@ -41,6 +41,7 @@
     </main>
 
     <script>
+      import "../styles/posts.css"; // brings in the paper grain texture
       import { onUserChanged, getProfile, logOut } from "../lib/auth.js";
       import { getMyBoards } from "../lib/boards.js";
 
@@ -48,13 +49,33 @@
       const list = document.querySelector("#board-list");
       const logoutBtn = document.querySelector("#logout-btn");
 
+      const GEAR_SVG =
+        '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M10.56 4.74 L10.87 2.47 L13.13 2.47 L13.44 4.74 L16.11 5.85 L17.94 4.46 L19.54 6.06 L18.15 7.89 L19.26 10.56 L21.53 10.87 L21.53 13.13 L19.26 13.44 L18.15 16.11 L19.54 17.94 L17.94 19.54 L16.11 18.15 L13.44 19.26 L13.13 21.53 L10.87 21.53 L10.56 19.26 L7.89 18.15 L6.06 19.54 L4.46 17.94 L5.85 16.11 L4.74 13.44 L2.47 13.13 L2.47 10.87 L4.74 10.56 L5.85 7.89 L4.46 6.06 L6.06 4.46 L7.89 5.85Z"/></svg>';
+
       // Fetches the boards this user belongs to and draws one row for each
-      async function showBoards() {
+      async function showBoards(myUid) {
         list.innerHTML = "";
         const boards = await getMyBoards();
         for (const board of boards) {
           const li = document.createElement("li");
-          li.textContent = board.name;
+          const label = document.createElement("span");
+          label.className = "row-name";
+          label.textContent = board.name;
+          li.appendChild(label);
+          // owners get a little gear that opens the board in edit mode
+          if (board.ownerId === myUid) {
+            const gear = document.createElement("button");
+            gear.type = "button";
+            gear.className = "gear";
+            gear.title = "Edit this board";
+            gear.setAttribute("aria-label", "Edit " + board.name);
+            gear.innerHTML = GEAR_SVG;
+            gear.addEventListener("click", (event) => {
+              event.stopPropagation(); // don't also open the board
+              window.location.href = "/createBoard?id=" + board.id;
+            });
+            li.appendChild(gear);
+          }
           li.dataset.id = board.id; // saved for later, when clicking a row opens that board
           li.addEventListener("click", () => {
             window.location.href = "/board?id=" + board.id;
@@ -72,7 +93,7 @@
         try {
           const profile = await getProfile(user.uid);
           nameEl.textContent = profile ? profile.displayName : "User";
-          await showBoards();
+          await showBoards(user.uid);
         } catch (e) {
           console.error(e);
         }
@@ -261,6 +282,7 @@
     display: flex;
     flex-direction: column;
     background-color: #fdfcf5;
+    background-image: var(--paper-grain);
     box-shadow: 4px 8px 16px rgba(0, 0, 0, 0.4);
     font-family: "Patrick Hand", cursive;
     color: #2b2410;
@@ -316,11 +338,30 @@
   }
   /* :global is needed because these rows are created by the script, not in the page's HTML */
   #board-list :global(li) {
-    padding: 0.8rem 0;
+    position: relative;
+    padding: 0.8rem 3rem;
     text-align: center;
     font-size: 1.7rem;
     border-bottom: 1px solid #5b8fd6;
     cursor: pointer;
+  }
+  #board-list :global(.gear) {
+    position: absolute;
+    right: 0.6rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    padding: 0.2rem;
+    border: 0;
+    background: none;
+    color: #5b8fd6;
+    cursor: pointer;
+    transition: transform 0.4s;
+  }
+  #board-list :global(.gear:hover) {
+    color: #2b5fa8;
+    transform: translateY(-50%) rotate(60deg);
   }
   #board-list :global(li:hover) {
     background: rgba(91, 143, 214, 0.1);

@@ -205,6 +205,191 @@ function cassettePost(inner, post, showPlaceholders) {
   inner.appendChild(tape);
 }
 
+// Countdown: a calendar page with flip tiles for days, hours, minutes and seconds.
+// One timer (started the first time a countdown is built) updates every countdown on the page.
+const pad = (n) => String(n).padStart(2, "0");
+function updateCountdown(cd) {
+  const ms = Number(cd.dataset.target) - Date.now();
+  if (ms <= 0) {
+    cd.classList.add("done");
+    return;
+  }
+  cd.classList.remove("done");
+  const total = Math.floor(ms / 1000);
+  const parts = [Math.floor(total / 86400), Math.floor((total % 86400) / 3600), Math.floor((total % 3600) / 60), total % 60];
+  cd.querySelectorAll(".cd-n").forEach((n, i) => { n.textContent = i === 0 ? String(parts[0]) : pad(parts[i]); });
+}
+let countdownTimer = null;
+function countdownPost(inner, post, showPlaceholders) {
+  const target = Number(post.target) || (showPlaceholders ? Date.now() + (3 * 86400 + 4 * 3600 + 25 * 60) * 1000 : 0);
+  inner.appendChild(el("div", "cd-head", post.title || (showPlaceholders ? "Countdown" : "")));
+  const cd = el("div", "cd");
+  cd.dataset.target = target;
+  const tiles = el("div", "cd-tiles");
+  ["days", "hours", "mins", "secs"].forEach((label) => {
+    const unit = el("div", "cd-unit");
+    unit.append(el("span", "cd-n", "0"), el("span", "cd-l", label));
+    tiles.appendChild(unit);
+  });
+  cd.append(tiles, el("div", "cd-done", "It's here!"));
+  // the date, in the viewer's own time zone
+  if (target) {
+    cd.appendChild(el("p", "cd-when", new Date(target).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })));
+  }
+  inner.appendChild(cd);
+  updateCountdown(cd);
+  if (!countdownTimer) {
+    countdownTimer = setInterval(() => document.querySelectorAll(".cd[data-target]").forEach(updateCountdown), 1000);
+  }
+}
+
+// Hangman: a gallows that fills in with each wrong guess, the word as blanks, and a keyboard of letters.
+const HANGMAN_MAX_WRONG = 6; // keep the same as in boards.js
+function gallows(wrong) {
+  const g = svg("svg", { viewBox: "0 0 120 100", class: "hm-gallows" });
+  const line = (x1, y1, x2, y2) => svg("line", { x1, y1, x2, y2, stroke: "#2b2410", "stroke-width": 3, "stroke-linecap": "round" });
+  // the frame is always there
+  [line(10, 94, 70, 94), line(25, 94, 25, 8), line(25, 8, 78, 8), line(78, 8, 78, 20)].forEach((l) => g.appendChild(l));
+  const parts = [
+    svg("circle", { cx: 78, cy: 29, r: 9, fill: "none", stroke: "#d32f2f", "stroke-width": 3 }), // head
+    line(78, 38, 78, 64), // body
+    line(78, 44, 64, 56), // left arm
+    line(78, 44, 92, 56), // right arm
+    line(78, 64, 66, 82), // left leg
+    line(78, 64, 90, 82), // right leg
+  ];
+  parts.forEach((part, i) => {
+    if (i < wrong) {
+      if (part.tagName === "line") part.setAttribute("stroke", "#d32f2f");
+      g.appendChild(part);
+    }
+  });
+  return g;
+}
+
+function hangmanPost(inner, post, showPlaceholders) {
+  const word = post.word || (showPlaceholders ? "______" : "");
+  const guesses = post.guesses || [];
+  const wrong = guesses.filter((g) => !word.includes(g)).length;
+  const won = word.length > 0 && [...word].every((c) => guesses.includes(c));
+  const lost = wrong >= HANGMAN_MAX_WRONG;
+  inner.appendChild(el("h3", "post-title", "Hangman"));
+  inner.appendChild(gallows(Math.min(wrong, HANGMAN_MAX_WRONG)));
+
+  const shown = el("div", "hm-word");
+  for (const c of word) {
+    const known = guesses.includes(c);
+    shown.appendChild(el("span", "hm-letter" + (lost && !known ? " missed" : ""), known || lost ? c : ""));
+  }
+  inner.appendChild(shown);
+
+  const keys = el("div", "hm-keys");
+  for (const letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+    const used = guesses.includes(letter);
+    const state = used ? (word.includes(letter) ? " hit" : " miss") : "";
+    const key = el("button", "hm-key" + state + (used || won || lost ? " used" : ""), letter);
+    key.type = "button";
+    key.dataset.letter = letter;
+    keys.appendChild(key);
+  }
+  inner.appendChild(keys);
+
+  let status;
+  if (won) status = "Solved! Nice guessing";
+  else if (lost) status = "Out of guesses!";
+  else if (viewerId && post.authorId === viewerId) status = "You picked the word. Watch them guess!";
+  else status = (post.authorName ? post.authorName + " picked the word. " : "") + (HANGMAN_MAX_WRONG - wrong) + " wrong guesses left";
+  inner.appendChild(el("p", "game-status", status));
+}
+
+// Sudoku: one shared grid. Click a square, then a number. The post starts by asking for a difficulty.
+const sudokuSelected = new Map(); // post id -> the square this viewer has picked (only on this screen)
+export function selectSudokuCell(postId, index) {
+  sudokuSelected.set(postId, index);
+}
+export function getSudokuCell(postId) {
+  return sudokuSelected.get(postId);
+}
+
+function sudokuPost(inner, post) {
+  inner.appendChild(el("h3", "post-title", "Sudoku"));
+  if (post.phase !== "play" || !post.puzzle) {
+    inner.appendChild(el("p", "sd-ask", "Pick a difficulty to start"));
+    const row = el("div", "sd-diffs");
+    for (const [key, label] of [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]) {
+      const b = el("button", "sd-diff", label);
+      b.type = "button";
+      b.dataset.diff = key;
+      row.appendChild(b);
+    }
+    inner.appendChild(row);
+    return;
+  }
+  const entries = post.entries || post.puzzle;
+  const solved = entries === post.solution;
+  const selected = solved ? undefined : sudokuSelected.get(post.id);
+  const selectedDigit = selected !== undefined ? entries[selected] : "0";
+
+  const grid = el("div", "sd-grid");
+  for (let i = 0; i < 81; i++) {
+    const given = post.puzzle[i] !== "0";
+    const value = entries[i];
+    let cls = "sd-cell";
+    if (given) cls += " given";
+    if (i % 9 === 2 || i % 9 === 5) cls += " r3";
+    if (Math.floor(i / 9) === 2 || Math.floor(i / 9) === 5) cls += " b3";
+    if (i === selected) cls += " sel";
+    else if (selectedDigit !== "0" && value === selectedDigit) cls += " same";
+    const cell = el("button", cls, value === "0" ? "" : value);
+    cell.type = "button";
+    cell.dataset.cell = i;
+    grid.appendChild(cell);
+  }
+  inner.appendChild(grid);
+
+  if (!solved) {
+    const pad = el("div", "sd-pad");
+    for (let n = 1; n <= 9; n++) {
+      const k = el("button", "sd-key", String(n));
+      k.type = "button";
+      k.dataset.n = n;
+      pad.appendChild(k);
+    }
+    const erase = el("button", "sd-key erase", "x");
+    erase.type = "button";
+    erase.dataset.n = 0;
+    erase.title = "Erase";
+    pad.appendChild(erase);
+    inner.appendChild(pad);
+  }
+  const left = [...entries].filter((c) => c === "0").length;
+  const level = post.difficulty ? post.difficulty[0].toUpperCase() + post.difficulty.slice(1) + " · " : "";
+  if (solved) {
+    inner.appendChild(el("p", "game-status sd-congrats", "Congratulations!"));
+    // how long it took: from when the puzzle was started to when the last square went in
+    const t0 = post.startedAt && post.startedAt.toMillis ? post.startedAt.toMillis() : null;
+    const t1 = post.solvedAt && post.solvedAt.toMillis ? post.solvedAt.toMillis() : null;
+    if (t0 !== null && t1 !== null) {
+      const total = Math.max(0, Math.round((t1 - t0) / 1000));
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const sec = total % 60;
+      const clock = (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+      inner.appendChild(el("p", "game-status", "Solved in " + clock));
+    }
+  } else if (left === 0) {
+    // every square is filled in but something is wrong (it doesn't say which)
+    inner.appendChild(el("p", "game-status sd-bad", "Some numbers are incorrect"));
+  } else {
+    inner.appendChild(el("p", "game-status", level + left + " squares left"));
+  }
+  if (solved) {
+    const again = el("button", "game-reset", "New puzzle");
+    again.type = "button";
+    inner.appendChild(again);
+  }
+}
+
 function addPlayAgain(inner, post) {
   if (!post.winner) return;
   const again = el("button", "game-reset", "Play again");
@@ -256,6 +441,12 @@ export function buildPostElement(post, showPlaceholders = false) {
     } else {
       inner.appendChild(el("div", "draw-img")); // a blank sheet of paper
     }
+  } else if (post.type === "countdown") {
+    countdownPost(inner, post, showPlaceholders);
+  } else if (post.type === "hangman") {
+    hangmanPost(inner, post, showPlaceholders);
+  } else if (post.type === "sudoku") {
+    sudokuPost(inner, post);
   } else if (post.type === "music") {
     cassettePost(inner, post, showPlaceholders);
   } else if (post.type === "poll") {

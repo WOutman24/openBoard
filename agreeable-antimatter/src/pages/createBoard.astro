@@ -10,12 +10,18 @@
     />
   </head>
   <body>
-    <main class="board">
+    <main class="board" data-theme="wood">
       <section class="paper">
         <div class="rows">
           <div class="row">
             <label class="label" for="title">Title:</label>
             <input id="title" type="text" maxlength="40" autocomplete="off" />
+            <span></span>
+          </div>
+
+          <div class="row">
+            <span class="label">Frame:</span>
+            <div id="themes" role="radiogroup" aria-label="Board frame"></div>
             <span></span>
           </div>
 
@@ -38,8 +44,11 @@
     </main>
 
     <script>
-      import { onUserChanged } from "../lib/auth.js";
-      import { createBoard, findUserByUsername } from "../lib/boards.js";
+      import "../styles/posts.css"; // brings in the paper grain texture
+      import "../styles/themes.css";
+      import { onUserChanged, getProfile } from "../lib/auth.js";
+      import { createBoard, updateBoard, getBoard, findUserByUsername } from "../lib/boards.js";
+      import { THEMES, cleanTheme } from "../lib/themes.js";
 
       const titleInput = document.querySelector("#title");
       const addInput = document.querySelector("#add-user");
@@ -49,16 +58,73 @@
       const backBtn = document.querySelector("#back-btn");
       const createBtn = document.querySelector("#create-btn");
 
-      let me = null;     // the logged-in user
-      const added = [];  // everyone added so far: { uid, username, displayName }
+      const mainEl = document.querySelector(".board");
+      const themesEl = document.querySelector("#themes");
 
-      onUserChanged((user) => {
+      // /createBoard?id=XYZ means "edit that board" (owner only); no id means "make a new one"
+      const editId = new URLSearchParams(window.location.search).get("id");
+      let me = null;     // the logged-in user
+      const added = [];  // everyone added so far (not counting you): { uid, username, displayName }
+      let theme = "wood";
+
+      // One button per frame theme; picking one changes this page's frame right away
+      function drawThemes() {
+        themesEl.innerHTML = "";
+        for (const t of THEMES) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "theme-btn" + (t.id === theme ? " on" : "");
+          b.setAttribute("role", "radio");
+          b.setAttribute("aria-checked", t.id === theme);
+          const chip = document.createElement("span");
+          chip.className = "theme-chip";
+          chip.style.background = t.swatch;
+          b.append(chip, t.name);
+          b.addEventListener("click", () => {
+            theme = t.id;
+            mainEl.dataset.theme = theme;
+            drawThemes();
+          });
+          themesEl.appendChild(b);
+        }
+      }
+      drawThemes();
+
+      onUserChanged(async (user) => {
         if (!user) {
           window.location.href = "/login";
           return;
         }
         me = user;
+        if (editId) await loadForEdit();
       });
+
+      // Edit mode: fill the page with the existing board (only the owner may be here)
+      async function loadForEdit() {
+        try {
+          const board = await getBoard(editId);
+          if (!board || board.ownerId !== me.uid) {
+            window.location.href = "/dashboard";
+            return;
+          }
+          titleInput.value = board.name;
+          theme = cleanTheme(board.theme);
+          mainEl.dataset.theme = theme;
+          drawThemes();
+          const others = board.members.filter((uid) => uid !== me.uid);
+          const profiles = await Promise.all(others.map((uid) => getProfile(uid)));
+          added.length = 0;
+          others.forEach((uid, i) => {
+            added.push({ uid, username: profiles[i]?.username || "", displayName: profiles[i]?.displayName || "Unknown" });
+          });
+          drawMembers();
+          createBtn.textContent = "Save Changes";
+          document.title = "openBoard - Edit Board";
+        } catch (e) {
+          console.error(e);
+          window.location.href = "/dashboard";
+        }
+      }
 
       // Redraws the list of added people from the `added` array
       function drawMembers() {
@@ -74,7 +140,19 @@
           name.textContent = person.displayName;
 
           // order matters: bullet square, then the name line, then an empty spacer
-          li.append(swatch, name, document.createElement("span"));
+          // the last cell holds a little x that removes this person
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "remove-btn";
+          remove.title = "Remove " + person.displayName;
+          remove.setAttribute("aria-label", "Remove " + person.displayName);
+          remove.textContent = "×";
+          remove.addEventListener("click", () => {
+            added.splice(added.indexOf(person), 1);
+            drawMembers();
+          });
+
+          li.append(swatch, name, remove);
           list.appendChild(li);
         }
       }
@@ -129,7 +207,9 @@
 
         createBtn.disabled = true;
         try {
-          await createBoard(title, added.map((p) => p.uid));
+          const uids = added.map((p) => p.uid);
+          if (editId) await updateBoard(editId, { name: title, theme, memberUids: uids });
+          else await createBoard(title, uids, theme);
           window.location.href = "/dashboard";
         } catch (e) {
           console.error(e);
@@ -143,6 +223,46 @@
 
 <!-- Global styles: these also apply to the rows that the script creates -->
 <style is:global>
+  .remove-btn {
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 1.7rem;
+    line-height: 1;
+    color: #b23a3a;
+    cursor: pointer;
+  }
+  .remove-btn:hover {
+    color: #7f1010;
+  }
+  #themes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .theme-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.2rem 0.6rem 0.2rem 0.3rem;
+    border: 2px solid #9aa7b8;
+    border-radius: 999px;
+    background: #fff;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.1rem;
+    color: #333;
+    cursor: pointer;
+  }
+  .theme-btn.on {
+    border-color: #d32f2f;
+    background: #fff3f0;
+  }
+  .theme-chip {
+    width: 1.3rem;
+    height: 1.3rem;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.45);
+  }
   html, body {
     margin: 0;
     height: 100%;
@@ -248,7 +368,7 @@
     display: flex;
     flex-direction: column;
     padding: 1.8rem 1.8rem 1.4rem;
-    background: #fdfcf5;
+    background: var(--paper-grain), #fdfcf5;
     box-shadow: 4px 8px 16px rgba(0, 0, 0, 0.4);
     font-family: "Caveat Brush", cursive;
     color: #111;

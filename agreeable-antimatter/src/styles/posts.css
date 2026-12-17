@@ -314,7 +314,9 @@
 /* game cards: the title sits centered at the top */
 .post-ttt .post-title,
 .post-dots .post-title,
-.post-c4 .post-title {
+.post-c4 .post-title,
+.post-hangman .post-title,
+.post-sudoku .post-title {
   text-align: center;
 }
 
@@ -457,4 +459,232 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+
+/* countdown: a calendar page with flip tiles */
+.post-countdown .post-inner {
+  padding: 0 0 1.7rem;
+}
+.cd-head {
+  padding: 1.15rem 0.8rem 0.4rem;
+  background: #d32f2f;
+  border-bottom: 3px solid #8e1b1b;
+  color: #fff;
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cd {
+  padding: 0.8rem 0.7rem 0;
+}
+.cd-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+}
+.cd-unit {
+  text-align: center;
+}
+.cd-n {
+  position: relative;
+  display: block;
+  padding: 0.1rem 0;
+  border-radius: 5px;
+  background: linear-gradient(#444 0 50%, #2c2c2c 50% 100%);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.9rem;
+  line-height: 1.25;
+}
+.cd-n::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.75);
+}
+.cd-l {
+  font-size: 0.85rem;
+}
+.cd-when {
+  margin: 0.55rem 0 0;
+  font-size: 1.05rem;
+  text-align: center;
+  opacity: 0.8;
+}
+.cd-done {
+  display: none;
+  padding: 0.6rem 0 0.2rem;
+  color: #d32f2f;
+  font-family: "Caveat Brush", cursive;
+  font-size: 2.3rem;
+  text-align: center;
+}
+.cd.done .cd-tiles {
+  display: none;
+}
+.cd.done .cd-done {
+  display: block;
+}
+
+
+/* hangman */
+.hm-gallows {
+  display: block;
+  width: 62%;
+  margin: 0 auto;
+}
+.hm-word {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+  margin: 0.3rem 0 0.6rem;
+}
+.hm-letter {
+  width: 1.25rem;
+  height: 1.6rem;
+  border-bottom: 2px solid #2b2410;
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.5rem;
+  line-height: 1.5rem;
+  text-align: center;
+}
+.hm-letter.missed {
+  color: #d32f2f;
+}
+.hm-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+.hm-key {
+  width: 1.5rem;
+  height: 1.7rem;
+  padding: 0;
+  background: #f8e57a;
+  border: none;
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.35);
+  font-family: "Patrick Hand", cursive;
+  font-size: 1.1rem;
+  color: #2b2410;
+  cursor: pointer;
+}
+.hm-key.used {
+  cursor: default;
+  box-shadow: none;
+}
+.hm-key.hit {
+  background: #b8e0a0;
+}
+.hm-key.miss {
+  background: #eee;
+  color: #aaa;
+  text-decoration: line-through;
+}
+
+/* sudoku: wider than other posts, so the squares are big enough to click */
+.post-sudoku {
+  width: 300px;
+}
+.sd-ask {
+  margin: 0.4rem 0 0.8rem;
+  text-align: center;
+  font-size: 1.2rem;
+}
+.sd-diffs {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+.sd-diff {
+  padding: 0.35rem 0.9rem;
+  background: #f8e57a;
+  border: none;
+  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.35);
+  font-family: "Patrick Hand", cursive;
+  font-size: 1.25rem;
+  color: #2b2410;
+  cursor: pointer;
+}
+.sd-diff:hover {
+  background: #ffe95c;
+}
+.sd-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  border: 2px solid #2b2410;
+  background: #fff;
+}
+.sd-cell {
+  aspect-ratio: 1;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid rgba(43, 36, 16, 0.3);
+  border-bottom: 1px solid rgba(43, 36, 16, 0.3);
+  font-family: "Patrick Hand", cursive;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: #1e63c8; /* numbers people filled in */
+  cursor: pointer;
+}
+.sd-cell.given {
+  color: #2b2410;
+  font-weight: 700;
+  background: rgba(43, 36, 16, 0.06);
+}
+.sd-cell.r3 {
+  border-right: 2px solid #2b2410;
+}
+.sd-cell.b3 {
+  border-bottom: 2px solid #2b2410;
+}
+.sd-cell:nth-child(9n) {
+  border-right: 0;
+}
+.sd-cell:nth-last-child(-n + 9) {
+  border-bottom: 0;
+}
+.sd-cell.same {
+  background: rgba(255, 212, 0, 0.3);
+}
+.sd-cell.sel {
+  background: rgba(255, 212, 0, 0.65);
+}
+.sd-bad {
+  color: #d32f2f;
+  font-weight: 700;
+}
+.sd-congrats {
+  color: #2e8b3d;
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.7rem;
+}
+.sd-pad {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+  margin-top: 0.5rem;
+}
+.sd-key {
+  padding: 0.15rem 0;
+  background: #f8e57a;
+  border: none;
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.35);
+  font-family: "Patrick Hand", cursive;
+  font-size: 1.2rem;
+  color: #2b2410;
+  cursor: pointer;
+}
+.sd-key.erase {
+  background: #f0c9c4;
 }
