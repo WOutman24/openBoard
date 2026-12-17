@@ -1,0 +1,424 @@
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>openBoard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Patrick+Hand&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main class="board">
+      <!-- title banner -->
+      <header class="banner">
+        <h1 class="banner-paper" id="board-title"></h1>
+      </header>
+
+      <!-- members: a user icon on a popsicle stick; click it to slide the member sticks out -->
+      <nav class="people" id="people">
+        <button type="button" class="pop-stick stick-head" id="people-btn" aria-label="Show members" aria-expanded="false">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="28" fill="#8d9298" stroke="#3a3d40" stroke-width="2.5" />
+            <circle cx="32" cy="25" r="8" fill="#ffffff" />
+            <path d="M16 50c2-10 10-14 16-14s14 4 16 14a28 28 0 01-32 0z" fill="#d7d9db" />
+          </svg>
+        </button>
+        <ul id="member-sticks"></ul>
+      </nav>
+
+      <!-- the posts will be stuck onto the board here later -->
+
+      <!-- exit: back to the dashboard -->
+      <button type="button" class="exit" id="exit-btn" aria-label="Back to dashboard" title="Back to dashboard">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <radialGradient id="exitGrad" cx="35%" cy="30%" r="75%">
+              <stop offset="0" stop-color="#f6f6f6" />
+              <stop offset="1" stop-color="#8d9298" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="28" fill="url(#exitGrad)" stroke="#5a5e62" stroke-width="2.5" />
+          <path d="M16 38h22a10 10 0 000-20H24" fill="none" stroke="#d32f2f" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M24 30l-8 8 8 8" fill="none" stroke="#d32f2f" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <!-- feature buttons, left to right: draw, game, burn, post -->
+      <div class="tools">
+        <button type="button" class="tool" id="draw-btn" aria-label="Draw" title="Draw on a paper">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <g transform="rotate(45 32 32)" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round">
+              <rect x="25" y="6" width="14" height="8" rx="2" fill="#f2a3a3" />
+              <rect x="25" y="14" width="14" height="30" fill="#ffd93b" />
+              <path d="M25 44h14l-7 14z" fill="#f3d9b1" />
+              <path d="M30 54l2 4 2-4z" fill="#2b2410" />
+            </g>
+          </svg>
+        </button>
+
+        <button type="button" class="tool" id="game-btn" aria-label="Games" title="Tic tac toe">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+            <path d="M24 6v52M40 6v52M6 24h52M6 40h52" stroke="#111" stroke-width="3" />
+            <circle cx="15" cy="15" r="5" fill="none" stroke="#111" stroke-width="3" />
+            <path d="M27 27l10 10M37 27l-10 10" stroke="#111" stroke-width="3" stroke-linecap="round" />
+          </svg>
+        </button>
+
+        <button type="button" class="tool" id="burn-btn" aria-label="Burn a post" title="Burn a post">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M32 3c5 6 8 10 3 16-2 1.5-4 1.5-6 0-4-5-1-10 3-16z" fill="#f28a2e" stroke="#2b2410" stroke-width="2" stroke-linejoin="round" />
+            <rect x="22" y="22" width="20" height="10" rx="2" fill="#aeb3b8" stroke="#2b2410" stroke-width="2.5" />
+            <rect x="20" y="32" width="24" height="26" rx="4" fill="#6d7378" stroke="#2b2410" stroke-width="2.5" />
+          </svg>
+        </button>
+
+        <button type="button" class="tool" id="post-btn" aria-label="New post" title="New post">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M8 8h48v36L44 56H8z" fill="#f3e3b0" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round" />
+            <path d="M44 56V44h12" fill="#e2cc90" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round" />
+            <path d="M26 20v18M17 29h18" stroke="#2b2410" stroke-width="3" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </main>
+
+    <script>
+      import { onUserChanged, getProfile } from "../lib/auth.js";
+      import { getBoard, inviteUser } from "../lib/boards.js";
+
+      // The board's ID travels in the address: /board?id=abc123
+      const boardId = new URLSearchParams(window.location.search).get("id");
+
+      const titleEl = document.querySelector("#board-title");
+      const people = document.querySelector("#people");
+      const peopleBtn = document.querySelector("#people-btn");
+      const sticks = document.querySelector("#member-sticks");
+      const exitBtn = document.querySelector("#exit-btn");
+
+      let me = null;     // the logged-in user
+      let board = null;  // this board's data: { id, name, ownerId, members, ... }
+
+      // Builds the popsicle sticks: the "add person" stick first (owner only), then one per member
+      async function drawMembers() {
+        // look up every member's profile at the same time
+        const profiles = await Promise.all(board.members.map((uid) => getProfile(uid)));
+
+        sticks.innerHTML = "";
+
+        // only the owner can add people (the security rules enforce this too)
+        const isOwner = me.uid === board.ownerId;
+        const offset = isOwner ? 1 : 0; // the add stick takes the first slot
+
+        if (isOwner) {
+          const li = document.createElement("li");
+          li.className = "pop-stick add";
+          li.style.setProperty("--i", 0);
+
+          const input = document.createElement("input");
+          input.type = "text";
+          input.placeholder = "+ add username";
+          input.autocomplete = "off";
+
+          input.addEventListener("keydown", async (event) => {
+            if (event.key !== "Enter") return;
+            const username = input.value.trim();
+            if (!username) return;
+
+            try {
+              await inviteUser(boardId, username);
+              board = await getBoard(boardId);   // reload the board so the new member shows up
+              await drawMembers();
+              sticks.querySelector(".add input")?.focus();
+            } catch (e) {
+              console.error(e);
+              input.value = "";
+              input.placeholder = e.code ? "Couldn't add them" : "User not found";
+            }
+          });
+
+          li.appendChild(input);
+          sticks.appendChild(li);
+        }
+
+        profiles.forEach((profile, i) => {
+          const li = document.createElement("li");
+          li.className = "pop-stick";
+          li.style.setProperty("--i", i + offset); // staggers the slide-out, one after another
+          li.textContent = profile ? profile.displayName : "Unknown";
+          sticks.appendChild(li);
+        });
+      }
+
+      peopleBtn.addEventListener("click", () => {
+        people.classList.toggle("open");
+        peopleBtn.setAttribute("aria-expanded", String(people.classList.contains("open")));
+      });
+
+      exitBtn.addEventListener("click", () => {
+        window.location.href = "/dashboard";
+      });
+
+      onUserChanged(async (user) => {
+        if (!user) {
+          window.location.href = "/login";
+          return;
+        }
+        me = user;
+
+        if (!boardId) {
+          window.location.href = "/dashboard";
+          return;
+        }
+
+        try {
+          board = await getBoard(boardId);
+          if (!board) throw new Error("Board not found");
+          titleEl.textContent = board.name;
+          document.title = board.name + " - openBoard";
+          await drawMembers();
+        } catch (e) {
+          // not a member, or the board doesn't exist: back to the dashboard
+          console.error(e);
+          window.location.href = "/dashboard";
+        }
+      });
+
+      // The four feature buttons (#draw-btn, #game-btn, #burn-btn, #post-btn)
+      // don't do anything yet. We'll wire them up one at a time.
+    </script>
+  </body>
+</html>
+
+<!-- Global styles: these also apply to the sticks that the script creates -->
+<style is:global>
+  html, body {
+    margin: 0;
+    height: 100%;
+  }
+  [hidden] {
+    display: none !important;
+  }
+
+  /* a popsicle stick: slides out from under the wooden frame on the left */
+  .pop-stick {
+    box-sizing: border-box;
+    width: 250px;
+    height: 54px;
+    margin: 0 0 0.6rem;
+    padding: 0 1.2rem 0 3rem; /* the left padding keeps the text clear of the frame */
+    display: flex;
+    align-items: center;
+    list-style: none;
+    border-radius: 0 27px 27px 0;
+    background: linear-gradient(180deg, #f3dcae, #e0b97a);
+    box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.35);
+    font-family: "Patrick Hand", cursive;
+    font-size: 2.1rem; /* the names: raise this to make the text even bigger */
+    color: #3a2a14;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transform: translateX(-110%);
+    transition: transform 0.25s ease;
+    transition-delay: calc(var(--i, 0) * 60ms);
+  }
+  .people.open .pop-stick {
+    transform: translateX(0);
+  }
+
+  /* the add stick uses slightly smaller text so "+ add username" fits */
+  .pop-stick.add {
+    font-size: 1.7rem;
+  }
+
+  /* the stick with the user icon on it is always out */
+  .people .stick-head {
+    width: 140px;
+    margin: 0;
+    padding: 0 0.35rem 0 0;
+    justify-content: flex-end;
+    border: none;
+    cursor: pointer;
+    transform: none;
+    transition-delay: 0s;
+  }
+  .stick-head svg {
+    width: 46px;
+    height: 46px;
+  }
+
+  /* the "add person" input */
+  .pop-stick input {
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    font: inherit;
+    color: inherit;
+  }
+  .pop-stick input::placeholder {
+    color: rgba(58, 42, 20, 0.6);
+  }
+
+  #member-sticks {
+    margin: 0.6rem 0 0;
+    padding: 0;
+  }
+</style>
+
+<style>
+  .board {
+    position: relative;
+    box-sizing: border-box;
+    height: 100vh;
+    overflow: hidden;
+    background-color: #c68e56;
+    background-image:
+      radial-gradient(rgba(90, 55, 20, 0.35) 1px, transparent 1.5px),
+      radial-gradient(rgba(255, 220, 170, 0.3) 1px, transparent 1.5px);
+    background-size: 14px 14px, 23px 23px;
+    background-position: 0 0, 7px 9px;
+  }
+
+  /* wooden frame around the whole screen */
+  .board::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    box-shadow:
+      inset 0 0 0 3px #3f2610,
+      inset 0 0 0 26px #7a4e2a,
+      inset 0 0 0 28px #3f2610,
+      inset 0 0 40px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  /* a screw in each corner of the frame */
+  .board::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    background-image:
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px);
+    background-size: 26px 26px;
+    background-repeat: no-repeat;
+    background-position: left top, right top, left bottom, right bottom;
+  }
+
+  /* title banner: a strip of paper pinned at the top center */
+  .banner {
+    position: absolute;
+    top: 3.4rem;
+    left: 50%;
+    transform: translateX(-50%) rotate(-0.6deg);
+    max-width: min(60%, 760px);
+    filter: drop-shadow(3px 6px 6px rgba(0, 0, 0, 0.35));
+    z-index: 3;
+  }
+  .banner::before {
+    content: "";
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff9a8f, #d32f2f 55%, #8e1b1b);
+    box-shadow: 1px 3px 4px rgba(0, 0, 0, 0.4);
+    z-index: 2;
+  }
+  .banner-paper {
+    --fold: 26px;
+    position: relative;
+    margin: 0;
+    min-width: 280px;
+    padding: 0.7rem 2.4rem 0.9rem;
+    background: #fdfcf5;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, var(--fold) 100%, 0 calc(100% - var(--fold)));
+    font-family: "Caveat Brush", cursive;
+    font-size: 2.6rem;
+    font-weight: 400;
+    line-height: 1.2;
+    text-align: center;
+    color: #111;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .banner-paper::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: var(--fold);
+    height: var(--fold);
+    background: linear-gradient(45deg, transparent 50%, #d9d6c4 50%, #ffffff 100%);
+  }
+
+  /* members: sits at the left edge, under the frame */
+  .people {
+    position: absolute;
+    left: 0;
+    top: 3.4rem;
+    z-index: 4;
+  }
+
+  /* exit button, bottom left */
+  .exit {
+    position: absolute;
+    left: 3.4rem;
+    bottom: 3.2rem;
+    width: 62px;
+    height: 62px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.4));
+    transition: transform 0.15s;
+    z-index: 3;
+  }
+  .exit:hover {
+    transform: scale(1.08);
+  }
+
+  /* feature buttons, bottom right */
+  .tools {
+    position: absolute;
+    right: 3.4rem;
+    bottom: 3.2rem;
+    display: flex;
+    align-items: flex-end;
+    gap: 1.2rem;
+    z-index: 3;
+  }
+  .tool {
+    width: 62px;
+    height: 62px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.35));
+    transition: transform 0.15s;
+  }
+  .tool:hover {
+    transform: translateY(-5px) rotate(-3deg);
+  }
+  .exit svg,
+  .tool svg {
+    width: 100%;
+    height: 100%;
+  }
+</style>

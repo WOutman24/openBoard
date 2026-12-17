@@ -56,6 +56,9 @@
           const li = document.createElement("li");
           li.textContent = board.name;
           li.dataset.id = board.id; // saved for later, when clicking a row opens that board
+          li.addEventListener("click", () => {
+            window.location.href = "/board?id=" + board.id;
+          });
           list.appendChild(li);
         }
       }

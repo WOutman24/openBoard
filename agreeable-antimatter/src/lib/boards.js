@@ -5,6 +5,7 @@ import {
   query,
   where,
   getDocs,
+  getDoc,
   doc,
   updateDoc,
   arrayUnion,
@@ -57,4 +58,13 @@ export async function inviteUser(boardId, username) {
   await updateDoc(doc(db, "boards", boardId), {
     members: arrayUnion(user.uid),
   });
+}
+
+// Gets one board's data, or null if it doesn't exist.
+// Firestore refuses (throws an error) if you aren't a member of that board.
+export async function getBoard(boardId) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+
+  const snap = await getDoc(doc(db, "boards", boardId));
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 }
