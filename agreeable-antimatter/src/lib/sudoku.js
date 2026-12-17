@@ -31,7 +31,7 @@ function fullGrid() {
 
 // How many solutions does this puzzle have? Stops counting at `limit`. (Backtracking, always filling
 // the square with the fewest possible digits next.)
-function countSolutions(puzzle, limit = 2) {
+export function countSolutions(puzzle, limit = 2) {
   const cells = puzzle.split("").map(Number);
   const rowMask = Array(9).fill(0);
   const colMask = Array(9).fill(0);

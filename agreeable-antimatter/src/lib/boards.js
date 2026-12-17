@@ -3,6 +3,18 @@ import { isValidMusic } from "./music.js";
 import { cleanTheme, cleanBanner } from "./themes.js";
 import { generate, isDifficulty } from "./sudoku.js";
 import {
+  C4_COLS,
+  HANGMAN_MAX_WRONG,
+  newGameFields,
+  seatFor,
+  otherMark,
+  tttWinner,
+  c4Winner,
+  c4DropRow,
+  drawEdge,
+  hangmanState,
+} from "./gameRules.js";
+import {
   collection,
   addDoc,
   serverTimestamp,
@@ -116,23 +128,8 @@ export const GAME_TYPES = ["ttt", "dots", "c4"];
 // Puzzle games that work differently from the two-player ones above (no seats or turns).
 // Hangman: the poster picks a secret word, everyone else guesses letters. Sudoku: one shared grid.
 export const PUZZLE_TYPES = ["hangman", "sudoku"];
-export const HANGMAN_MAX_WRONG = 6;
+export { HANGMAN_MAX_WRONG }; // the rule itself lives in gameRules.js
 
-// The starting state of a game post.
-//   turn: "X" or "O". winner: "", "X", "O" or "draw".
-//   playerX / playerO: user IDs. The first two people to play claim X and O.
-// Tic-tac-toe: cells has 9 entries (left to right, top to bottom), each "", "X" or "O".
-// Dots and boxes (4x4 dots, 3x3 boxes): edges has 24 entries, each "" or who drew it:
-//   0-11 are the horizontal lines (4 rows of 3), 12-23 the vertical lines (3 rows of 4).
-//   boxes has 9 entries: who closed each box.
-const C4_COLS = 7;
-const C4_ROWS = 6;
-function newGameFields(type) {
-  const seats = { turn: "X", winner: "", playerX: "", playerO: "", nameX: "", nameO: "" };
-  if (type === "dots") return { ...seats, edges: Array(24).fill(""), boxes: Array(9).fill("") };
-  if (type === "c4") return { ...seats, cells: Array(C4_COLS * C4_ROWS).fill("") }; // Connect Four: 7 columns x 6 rows
-  return { ...seats, cells: Array(9).fill("") };
-}
 
 // Saves a post on a board. x and y are the post's center, as a fraction (0 to 1) of the board.
 export async function createPost(boardId, post) {
@@ -254,39 +251,6 @@ export async function saveDrawing(boardId, postId, image) {
   await updateDoc(postRef(boardId, postId), { image });
 }
 
-// The eight ways to win tic-tac-toe, as cell numbers 0-8
-const LINES = [
-  [0, 1, 2], [3, 4, 5], [6, 7, 8],
-  [0, 3, 6], [1, 4, 7], [2, 5, 8],
-  [0, 4, 8], [2, 4, 6],
-];
-
-// "X" or "O" if someone has won, "draw" if the board is full, otherwise ""
-function gameWinner(cells) {
-  for (const [a, b, c] of LINES) {
-    if (cells[a] && cells[a] === cells[b] && cells[a] === cells[c]) return cells[a];
-  }
-  return cells.every(Boolean) ? "draw" : "";
-}
-
-// Works out which seat (X or O) the logged-in user plays in a game.
-// The first person to play becomes X, the next different person becomes O, anyone else just watches.
-// A new claim is written into `changes`. Returns "X", "O", or null for a spectator.
-function seatFor(game, uid, displayName, changes) {
-  if (game.playerX === uid) return "X";
-  if (game.playerO === uid) return "O";
-  if (!game.playerX) {
-    changes.playerX = uid;
-    changes.nameX = displayName;
-    return "X";
-  }
-  if (!game.playerO) {
-    changes.playerO = uid;
-    changes.nameO = displayName;
-    return "O";
-  }
-  return null;
-}
 
 // Plays one move on a tic-tac-toe post as the logged-in user.
 // It runs as a transaction: Firestore re-checks the game right before saving,
@@ -314,28 +278,13 @@ export async function playMove(boardId, postId, cell, displayName) {
     const cells = [...game.cells];
     cells[cell] = mark;
     changes.cells = cells;
-    changes.winner = gameWinner(cells);
-    changes.turn = mark === "X" ? "O" : "X";
+    changes.winner = tttWinner(cells);
+    changes.turn = otherMark(mark);
     tx.update(ref, changes);
     return "moved";
   });
 }
 
-// Connect Four: cells has 42 entries, row by row from the top (row 0 is the top row), each "", "X" or "O".
-// "X" or "O" if someone has four in a row, "draw" if the board is full, otherwise ""
-function c4Winner(cells) {
-  const at = (r, c) => (r >= 0 && r < C4_ROWS && c >= 0 && c < C4_COLS ? cells[r * C4_COLS + c] : "");
-  for (let r = 0; r < C4_ROWS; r++) {
-    for (let c = 0; c < C4_COLS; c++) {
-      const mark = at(r, c);
-      if (!mark) continue;
-      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
-        if ([1, 2, 3].every((k) => at(r + dr * k, c + dc * k) === mark)) return mark;
-      }
-    }
-  }
-  return cells.every(Boolean) ? "draw" : "";
-}
 
 // Drops a disc into a column of a Connect Four post as the logged-in user. Same seats and answers as
 // playMove, plus "full" when that column has no room left.
@@ -353,13 +302,7 @@ export async function playColumn(boardId, postId, col, displayName) {
     if (game.winner) return "over";
 
     // the disc falls to the lowest empty spot in the column
-    let row = -1;
-    for (let r = C4_ROWS - 1; r >= 0; r--) {
-      if (!game.cells[r * C4_COLS + col]) {
-        row = r;
-        break;
-      }
-    }
+    const row = c4DropRow(game.cells, col);
     if (row < 0) return "full";
 
     const changes = {};
@@ -371,7 +314,7 @@ export async function playColumn(boardId, postId, col, displayName) {
     cells[row * C4_COLS + col] = mark;
     changes.cells = cells;
     changes.winner = c4Winner(cells);
-    changes.turn = mark === "X" ? "O" : "X";
+    changes.turn = otherMark(mark);
     tx.update(ref, changes);
     return "moved";
   });
@@ -411,9 +354,8 @@ export async function guessLetter(boardId, postId, letter) {
     if (!/^[A-Z]$/.test(L)) return "bad";
     if (game.authorId === uid) return "mine";
     const guesses = game.guesses || [];
-    const wrong = guesses.filter((g) => !game.word.includes(g)).length;
-    const won = [...game.word].every((c) => guesses.includes(c));
-    if (won || wrong >= HANGMAN_MAX_WRONG) return "done";
+    const { won, lost } = hangmanState(game.word, guesses);
+    if (won || lost) return "done";
     if (guesses.includes(L)) return "guessed";
     tx.update(ref, { guesses: [...guesses, L] });
     return "ok";
@@ -455,17 +397,6 @@ export async function setSudokuCell(boardId, postId, index, digit) {
   });
 }
 
-// The four lines around a dots-and-boxes box (box 0-8, left to right, top to bottom)
-function boxEdges(box) {
-  const r = Math.floor(box / 3);
-  const c = box % 3;
-  return [
-    r * 3 + c,           // top
-    (r + 1) * 3 + c,     // bottom
-    12 + r * 4 + c,      // left
-    12 + r * 4 + c + 1,  // right
-  ];
-}
 
 // Draws one line in a dots-and-boxes game as the logged-in user. Same seats and answers as playMove.
 // Closing a box scores it and gives you another turn.
@@ -487,28 +418,11 @@ export async function playEdge(boardId, postId, edge, displayName) {
     if (!mark) return "watching";
     if (game.turn !== mark) return "wait";
 
-    const edges = [...game.edges];
-    edges[edge] = mark;
-
-    // did this line finish any box?
-    const boxes = [...game.boxes];
-    let closed = 0;
-    for (let b = 0; b < 9; b++) {
-      if (!boxes[b] && boxEdges(b).every((e) => edges[e])) {
-        boxes[b] = mark;
-        closed++;
-      }
-    }
-
-    changes.edges = edges;
-    changes.boxes = boxes;
-    changes.turn = closed > 0 ? mark : mark === "X" ? "O" : "X"; // closing a box means play again
-
-    if (boxes.every(Boolean)) {
-      const xs = boxes.filter((m) => m === "X").length;
-      const os = boxes.length - xs;
-      changes.winner = xs > os ? "X" : os > xs ? "O" : "draw";
-    }
+    const result = drawEdge(game, edge, mark);
+    changes.edges = result.edges;
+    changes.boxes = result.boxes;
+    changes.turn = result.turn;
+    if (result.winner) changes.winner = result.winner;
     tx.update(ref, changes);
     return "moved";
   });

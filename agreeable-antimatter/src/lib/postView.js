@@ -1,5 +1,6 @@
 import { toggleMusic, isPlaying } from "./musicPlayer.js";
 import { TIERS, tierByKey, ANSWER_COUNT, totalPoints } from "./krillion.js";
+import { HANGMAN_MAX_WRONG } from "./gameRules.js";
 
 // who is looking at the board (so a poll can show which choice is yours)
 let viewerId = "";
@@ -244,7 +245,6 @@ function countdownPost(inner, post, showPlaceholders) {
 }
 
 // Hangman: a gallows that fills in with each wrong guess, the word as blanks, and a keyboard of letters.
-const HANGMAN_MAX_WRONG = 6; // keep the same as in boards.js
 function gallows(wrong) {
   const g = svg("svg", { viewBox: "0 0 120 100", class: "hm-gallows" });
   const line = (x1, y1, x2, y2) => svg("line", { x1, y1, x2, y2, stroke: "#2b2410", "stroke-width": 3, "stroke-linecap": "round" });

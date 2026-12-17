@@ -1,4 +1,4 @@
-import { HANGMAN_MAX_WRONG } from "../../lib/boards.js";
+import { HANGMAN_MAX_WRONG, hangmanState } from "../../lib/gameRules.js";
 import "./HangmanPost.css";
 
 // Hangman: a gallows that fills in with each wrong guess, the word as blanks, and a keyboard of letters.
@@ -35,9 +35,7 @@ function Gallows({ wrong }) {
 export default function HangmanPost({ post, preview, viewerId }) {
   const word = post.word || (preview ? "______" : "");
   const guesses = post.guesses || [];
-  const wrong = guesses.filter((g) => !word.includes(g)).length;
-  const won = word.length > 0 && [...word].every((c) => guesses.includes(c));
-  const lost = wrong >= HANGMAN_MAX_WRONG;
+  const { wrong, won, lost } = hangmanState(word, guesses);
 
   let status;
   if (won) status = "Solved! Nice guessing";
