@@ -84,6 +84,10 @@ import CommunityTab from "../components/CommunityTab.astro";
         await logOut();
         window.location.href = "/login";
       });
+
+      document.querySelector("#create-board-btn").addEventListener("click", () => {
+        window.location.href = "/createBoard";
+      });
     </script>
   </body>
 </html>
