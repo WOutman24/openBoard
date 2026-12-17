@@ -46,8 +46,22 @@
         </svg>
       </button>
 
-      <!-- feature buttons, left to right: draw, game, burn, post -->
+      <!-- a short instruction while the pencil or the lighter is picked up -->
+      <p class="mode-hint" id="mode-hint" hidden></p>
+
+      <!-- pencil colors, shown while the pencil is picked up -->
+      <div class="palette" id="palette" hidden></div>
+
+      <!-- feature buttons, left to right: move, draw, game, burn, post -->
       <div class="tools">
+        <button type="button" class="tool" id="move-btn" aria-label="Move posts" title="Move posts around">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="28" fill="#f3e3b0" stroke="#2b2410" stroke-width="2.5" />
+            <path d="M32 14v36M14 32h36" stroke="#2b2410" stroke-width="4" stroke-linecap="round" />
+            <path d="M26 20l6-7 6 7M26 44l6 7 6-7M20 26l-7 6 7 6M44 26l7 6-7 6" fill="none" stroke="#2b2410" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+
         <button type="button" class="tool" id="draw-btn" aria-label="Draw" title="Draw on a paper">
           <svg viewBox="0 0 64 64" aria-hidden="true">
             <g transform="rotate(45 32 32)" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round">
@@ -59,14 +73,46 @@
           </svg>
         </button>
 
-        <button type="button" class="tool" id="game-btn" aria-label="Games" title="Tic tac toe">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
-            <path d="M24 6v52M40 6v52M6 24h52M6 40h52" stroke="#111" stroke-width="3" />
-            <circle cx="15" cy="15" r="5" fill="none" stroke="#111" stroke-width="3" />
-            <path d="M27 27l10 10M37 27l-10 10" stroke="#111" stroke-width="3" stroke-linecap="round" />
-          </svg>
-        </button>
+        <!-- the game widget: click it and every game pops up in a line above it -->
+        <div class="tool-wrap">
+          <div class="game-menu" id="game-menu" hidden>
+            <button type="button" class="game-opt" data-game="ttt" aria-label="Tic-tac-toe">
+              <span class="game-label">Tic-tac-toe</span>
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+                <path d="M24 6v52M40 6v52M6 24h52M6 40h52" stroke="#111" stroke-width="3" />
+                <circle cx="15" cy="15" r="5" fill="none" stroke="#111" stroke-width="3" />
+                <path d="M27 27l10 10M37 27l-10 10" stroke="#111" stroke-width="3" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button type="button" class="game-opt" data-game="dots" aria-label="Dots and boxes">
+              <span class="game-label">Dots and boxes</span>
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+                <rect x="14" y="14" width="18" height="18" fill="#d32f2f" opacity="0.35" />
+                <path d="M14 14h18v18H14zM32 32h18" fill="none" stroke="#d32f2f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+                <g fill="#111">
+                  <circle cx="14" cy="14" r="3.5" /><circle cx="32" cy="14" r="3.5" /><circle cx="50" cy="14" r="3.5" />
+                  <circle cx="14" cy="32" r="3.5" /><circle cx="32" cy="32" r="3.5" /><circle cx="50" cy="32" r="3.5" />
+                  <circle cx="14" cy="50" r="3.5" /><circle cx="32" cy="50" r="3.5" /><circle cx="50" cy="50" r="3.5" />
+                </g>
+              </svg>
+            </button>
+          </div>
+          <button type="button" class="tool" id="game-btn" aria-label="Games" title="Games" aria-expanded="false">
+            <!-- a die, so the widget doesn't look like any one game -->
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <g transform="rotate(-10 32 32)">
+                <rect x="8" y="8" width="48" height="48" rx="9" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+                <g fill="#111">
+                  <circle cx="21" cy="21" r="4.2" /><circle cx="43" cy="21" r="4.2" />
+                  <circle cx="32" cy="32" r="4.2" />
+                  <circle cx="21" cy="43" r="4.2" /><circle cx="43" cy="43" r="4.2" />
+                </g>
+              </g>
+            </svg>
+          </button>
+        </div>
 
         <button type="button" class="tool" id="burn-btn" aria-label="Burn a post" title="Burn a post">
           <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -88,8 +134,20 @@
 
     <script>
       import { onUserChanged, getProfile } from "../lib/auth.js";
-      import { getBoard, inviteUser, subscribeToPosts } from "../lib/boards.js";
+      import {
+        getBoard,
+        inviteUser,
+        subscribeToPosts,
+        setListItemChecked,
+        saveDrawing,
+        playMove,
+        playEdge,
+        resetGame,
+        movePost,
+        burnPost,
+      } from "../lib/boards.js";
       import { buildPostElement } from "../lib/postView.js";
+      import { burnAway } from "../lib/burn.js";
       import "../styles/posts.css";
 
       // The board's ID travels in the address: /board?id=abc123
@@ -102,6 +160,7 @@
       const exitBtn = document.querySelector("#exit-btn");
 
       let me = null;     // the logged-in user
+      let myName = "Player"; // their display name (shown in tic-tac-toe)
       let board = null;  // this board's data: { id, name, ownerId, members, ... }
 
       // Builds the popsicle sticks: the "add person" stick first (owner only), then one per member
@@ -158,6 +217,7 @@
       // ---------- posts ----------
       const postsLayer = document.querySelector("#posts");
       const placed = new Map(); // post id -> the element holding it on the board
+      const postData = new Map(); // post id -> the latest data we received for it
       let stopWatching = null;
 
       // posts are sized relative to the board's width, so the board looks the same at any screen size
@@ -169,8 +229,10 @@
         holder.dataset.id = post.id;
         holder.style.left = post.x * 100 + "%";
         holder.style.top = post.y * 100 + "%";
+        holder.style.zIndex = post.z || 0; // higher sits on top of lower
         holder.style.transform = "translate(-50%, -50%) scale(" + boardScale() + ")";
         holder.appendChild(buildPostElement(post));
+        makeDrawable(holder, post);
         return holder;
       }
 
@@ -180,14 +242,407 @@
           if (kind === "removed") {
             old?.remove();
             placed.delete(post.id);
+            postData.delete(post.id);
             continue;
           }
+          const before = postData.get(post.id);
+          postData.set(post.id, post);
+
+          // a new burn id means someone just set this post on fire: play the animation on this screen too
+          if (kind === "modified" && post.burnId && post.burnId !== before?.burnId) {
+            startBurn(post);
+            continue;
+          }
+          // don't rebuild a post while it is burning, being dragged, or being drawn on
+          if (kind === "modified" && (strokesInProgress.has(post.id) || dragging.has(post.id) || burning.has(post.id))) continue;
           const holder = holderFor(post);
           if (old) old.replaceWith(holder);
           else postsLayer.appendChild(holder);
           placed.set(post.id, holder);
         }
       }
+
+      // ---------- tools: the pencil and the lighter ----------
+      const mainEl = document.querySelector(".board");
+      const palette = document.querySelector("#palette");
+      const hint = document.querySelector("#mode-hint");
+      const drawBtn = document.querySelector("#draw-btn");
+      const burnBtn = document.querySelector("#burn-btn");
+
+      const moveBtn = document.querySelector("#move-btn");
+      const gameBtn = document.querySelector("#game-btn");
+      const gameMenu = document.querySelector("#game-menu");
+
+      let mode = null; // null (normal), "draw" (pencil), "burn" (lighter) or "move" (hand picked up)
+      const strokesInProgress = new Set(); // ids of papers being drawn on right now
+      const dragging = new Set(); // ids of posts being dragged right now
+      const burning = new Set(); // ids of posts on fire right now
+
+      const PENS = [
+        { name: "Black", color: "#1a1a1a", size: 3 },
+        { name: "Red", color: "#d32f2f", size: 3 },
+        { name: "Blue", color: "#1e63c8", size: 3 },
+        { name: "Green", color: "#2e8b3d", size: 3 },
+        { name: "Eraser", color: "#ffffff", size: 18 },
+      ];
+      let pen = PENS[0];
+
+      for (const p of PENS) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pen" + (p === pen ? " active" : "");
+        btn.title = p.name;
+        btn.setAttribute("aria-label", p.name);
+        if (p.name === "Eraser") btn.textContent = "Eraser";
+        else btn.style.background = p.color;
+        btn.addEventListener("click", () => {
+          pen = p;
+          palette.querySelectorAll(".pen").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+        palette.appendChild(btn);
+      }
+
+      // picks up a tool; clicking the same tool again (or pressing Esc) puts it down
+      function setMode(next) {
+        mode = mode === next ? null : next;
+        mainEl.classList.toggle("drawing-mode", mode === "draw");
+        mainEl.classList.toggle("burn-mode", mode === "burn");
+        mainEl.classList.toggle("move-mode", mode === "move");
+        drawBtn.classList.toggle("active", mode === "draw");
+        burnBtn.classList.toggle("active", mode === "burn");
+        moveBtn.classList.toggle("active", mode === "move");
+        palette.hidden = mode !== "draw";
+        closeGameMenu();
+        refreshHint();
+      }
+
+      // the strip of text at the bottom: what the picked-up tool does
+      function refreshHint() {
+        hint.hidden = mode === null;
+        hint.textContent =
+          mode === "draw" ? "Pick a color, then draw on any drawing paper" :
+          mode === "burn" ? "Click a post to burn it (it grows back)" :
+          mode === "move" ? "Drag any post to move it" : "";
+      }
+
+      // shows a short message for a couple of seconds
+      let flashTimer = null;
+      function flash(text) {
+        hint.hidden = false;
+        hint.textContent = text;
+        clearTimeout(flashTimer);
+        flashTimer = setTimeout(refreshHint, 2200);
+      }
+
+      // which mark (X or O) this user would play on a game, or null if both seats belong to others
+      function myMarkFor(game) {
+        if (game.playerX === me.uid) return "X";
+        if (game.playerO === me.uid) return "O";
+        if (!game.playerX) return "X";
+        if (!game.playerO) return "O";
+        return null;
+      }
+
+      const GAME_MESSAGES = {
+        wait: "Not your turn yet",
+        watching: "Two other people are already playing this one",
+        taken: "That one is taken",
+        over: "That game is over. Press Play again",
+      };
+
+      // rebuilds a post from the latest data we have (undoes a mark that turned out not to be allowed)
+      function putBack(postId) {
+        const latest = postData.get(postId);
+        const old = placed.get(postId);
+        if (!latest || !old) return;
+        const holder = holderFor(latest);
+        old.replaceWith(holder);
+        placed.set(postId, holder);
+      }
+
+      // Plays a tic-tac-toe square. The mark appears right away; if the move turns out not to be
+      // allowed (not your turn, square taken...) the square is put back and a message says why.
+      async function tryMove(postId, cellEl) {
+        const cellNo = Number(cellEl.dataset.cell);
+        const game = postData.get(postId);
+        const mark = game ? myMarkFor(game) : null;
+        if (game && mark && game.turn === mark && !game.winner && !game.cells[cellNo]) {
+          cellEl.textContent = mark;
+          cellEl.classList.add(mark.toLowerCase());
+        }
+
+        try {
+          const result = await playMove(boardId, postId, cellNo, myName);
+          if (GAME_MESSAGES[result]) {
+            flash(GAME_MESSAGES[result]);
+            putBack(postId);
+          }
+        } catch (e) {
+          console.error("Couldn't play that move:", e);
+          flash("Couldn't play that move");
+          putBack(postId);
+        }
+      }
+
+      // Draws a dots-and-boxes line, the same way (the line shows up in your color right away)
+      async function tryEdge(postId, edgeEl) {
+        const edgeNo = Number(edgeEl.dataset.edge);
+        const game = postData.get(postId);
+        const mark = game ? myMarkFor(game) : null;
+        if (game && mark && game.turn === mark && !game.winner && !game.edges[edgeNo]) {
+          const seg = edgeEl.parentNode.querySelector(".seg");
+          seg.setAttribute("stroke", mark === "X" ? "#d32f2f" : "#1e63c8");
+          seg.setAttribute("stroke-width", "5");
+        }
+
+        try {
+          const result = await playEdge(boardId, postId, edgeNo, myName);
+          if (GAME_MESSAGES[result]) {
+            flash(GAME_MESSAGES[result]);
+            putBack(postId);
+          }
+        } catch (e) {
+          console.error("Couldn't draw that line:", e);
+          flash("Couldn't draw that line");
+          putBack(postId);
+        }
+      }
+
+      // ---------- the game widget ----------
+      function closeGameMenu() {
+        gameMenu.hidden = true;
+        gameBtn.setAttribute("aria-expanded", "false");
+      }
+      gameBtn.addEventListener("click", () => {
+        if (mode) setMode(mode); // put down whatever tool is in your hand first
+        gameMenu.hidden = !gameMenu.hidden;
+        gameBtn.setAttribute("aria-expanded", String(!gameMenu.hidden));
+      });
+      // picking a game goes straight to the screen where you choose its spot on the board
+      gameMenu.addEventListener("click", (event) => {
+        const option = event.target.closest(".game-opt");
+        if (!option) return;
+        window.location.href = "/create-post?id=" + boardId + "&type=" + option.dataset.game;
+      });
+      // clicking anywhere else closes the menu
+      document.addEventListener("pointerdown", (event) => {
+        if (!gameMenu.hidden && !event.target.closest(".tool-wrap")) closeGameMenu();
+      });
+
+      drawBtn.addEventListener("click", () => setMode("draw"));
+      burnBtn.addEventListener("click", () => setMode("burn"));
+      moveBtn.addEventListener("click", () => setMode("move"));
+      window.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        if (mode) setMode(mode);
+        closeGameMenu();
+      });
+
+      // Draw papers on the board get a real canvas, so anyone with the pencil can draw straight on them.
+      function makeDrawable(holder, post) {
+        if (post.type !== "draw") return;
+        const old = holder.querySelector(".draw-img");
+        if (!old) return;
+
+        const canvas = document.createElement("canvas");
+        canvas.className = "draw-img";
+        canvas.width = 400;
+        canvas.height = 300;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (post.image) {
+          const picture = new Image();
+          picture.onload = () => ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+          picture.src = post.image;
+        }
+        old.replaceWith(canvas);
+
+        // offsetX/offsetY are measured inside the canvas itself, so the board's scaling and
+        // the paper's tilt don't throw them off; this stretches them to the canvas's 400x300
+        const point = (event) => ({
+          x: (event.offsetX * canvas.width) / canvas.clientWidth,
+          y: (event.offsetY * canvas.height) / canvas.clientHeight,
+        });
+
+        let last = null;
+        const stroke = (from, to) => {
+          ctx.strokeStyle = pen.color;
+          ctx.lineWidth = pen.size;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(from.x, from.y);
+          ctx.lineTo(to.x, to.y);
+          ctx.stroke();
+        };
+
+        canvas.addEventListener("pointerdown", (event) => {
+          if (mode !== "draw") return;
+          canvas.setPointerCapture(event.pointerId);
+          strokesInProgress.add(post.id);
+          last = point(event);
+          stroke(last, { x: last.x + 0.01, y: last.y }); // a tap makes a dot
+        });
+        canvas.addEventListener("pointermove", (event) => {
+          if (!last) return;
+          const next = point(event);
+          stroke(last, next);
+          last = next;
+        });
+        const finish = async () => {
+          if (!last) return;
+          last = null;
+          try {
+            let url = canvas.toDataURL("image/png");
+            if (url.length > 700000) url = canvas.toDataURL("image/jpeg", 0.7);
+            await saveDrawing(boardId, post.id, url); // everyone else sees it appear
+          } catch (e) {
+            console.error("Couldn't save the drawing:", e);
+          } finally {
+            strokesInProgress.delete(post.id);
+          }
+        };
+        canvas.addEventListener("pointerup", finish);
+        canvas.addEventListener("pointercancel", finish);
+      }
+
+      // The lighter. Clicking only records the fire in the database (see burnPost); every open board,
+      // yours included, notices the change and plays the burning animation (burn.js).
+      // The post is gone for a moment, then grows back. Nothing is deleted.
+      const GONE_MS = 1000;
+      function startBurn(post) {
+        const holder = placed.get(post.id);
+        if (!holder || burning.has(post.id)) return;
+        burning.add(post.id);
+        burnAway(holder, { seed: post.burnId, x: post.burnX, y: post.burnY, tilt: post.tilt || 0 }).then(() => {
+          setTimeout(() => {
+            burning.delete(post.id);
+            putBack(post.id); // a fresh copy, built from the latest data
+            const back = placed.get(post.id);
+            if (back) {
+              back.classList.add("regrow");
+              setTimeout(() => back.classList.remove("regrow"), 800);
+            }
+          }, GONE_MS);
+        });
+      }
+
+      // One click listener for every post on the board (the posts themselves get rebuilt often,
+      // so listening on the layer that holds them is simpler than attaching listeners to each one)
+      postsLayer.addEventListener("click", (event) => {
+        const holder = event.target.closest(".placed");
+        if (!holder) return;
+        const postId = holder.dataset.id;
+
+        if (mode === "burn") {
+          if (burning.has(postId)) return;
+          // the fire starts where you clicked on the post
+          const rect = holder.getBoundingClientRect();
+          burnPost(
+            boardId,
+            postId,
+            (event.clientX - rect.left) / rect.width,
+            (event.clientY - rect.top) / rect.height
+          ).catch((e) => {
+            console.error("Couldn't light that post:", e);
+            flash("Couldn't light that one");
+          });
+          return;
+        }
+        if (mode) return; // the pencil only draws
+
+        // tick or untick a to-do item
+        const item = event.target.closest(".post-list li");
+        if (item) {
+          const index = [...item.parentElement.children].indexOf(item);
+          const nowChecked = !item.classList.contains("done");
+          setListItemChecked(boardId, postId, index, nowChecked).catch(console.error);
+          return;
+        }
+
+        // a tic-tac-toe square: mouse and touch are handled on press (below); this is the keyboard
+        // (Space or Enter on a focused square), which sends a click with no pointer movement
+        const cell = event.target.closest(".cell");
+        if (cell) {
+          if (event.detail === 0) tryMove(postId, cell);
+          return;
+        }
+
+        if (event.target.closest(".game-reset")) {
+          resetGame(boardId, postId, postData.get(postId)?.type).catch(console.error);
+        }
+      });
+
+      // Squares react the moment the mouse goes down. Waiting for a full click is fragile here:
+      // the post is rebuilt whenever anything about it changes, and a click is lost if that
+      // happens between pressing and releasing.
+      postsLayer.addEventListener("pointerdown", (event) => {
+        if (mode || event.button !== 0) return;
+        const holder = event.target.closest(".placed");
+        if (!holder) return;
+        const cell = event.target.closest(".cell");
+        if (cell) tryMove(holder.dataset.id, cell);
+        const edge = event.target.closest(".edge");
+        if (edge) tryEdge(holder.dataset.id, edge);
+      });
+
+      // The hand: press on any post and drag it somewhere else. It is saved when you let go,
+      // and everyone's board follows. (x and y are fractions of the board, like when posting.)
+      postsLayer.addEventListener("pointerdown", (event) => {
+        if (mode !== "move" || event.button !== 0) return;
+        const holder = event.target.closest(".placed");
+        if (!holder) return;
+        const id = holder.dataset.id;
+        const post = postData.get(id);
+        if (!post) return;
+
+        event.preventDefault();
+        holder.setPointerCapture(event.pointerId);
+        dragging.add(id);
+        holder.classList.add("lifted");
+
+        // whatever you pick up goes on top of everything else (and stays there)
+        const topZ = 1 + Math.max(0, ...[...postData.values()].map((p) => p.z || 0));
+        holder.style.zIndex = topZ;
+
+        const fraction = (e) => {
+          const rect = postsLayer.getBoundingClientRect();
+          return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
+        };
+        const grab = fraction(event);
+        const offsetX = grab.x - post.x; // where on the post you grabbed it, so it doesn't jump
+        const offsetY = grab.y - post.y;
+        let x = post.x;
+        let y = post.y;
+
+        const onMove = (e) => {
+          const f = fraction(e);
+          x = Math.min(0.97, Math.max(0.03, f.x - offsetX));
+          y = Math.min(0.97, Math.max(0.03, f.y - offsetY));
+          holder.style.left = x * 100 + "%";
+          holder.style.top = y * 100 + "%";
+        };
+        const onUp = async () => {
+          holder.removeEventListener("pointermove", onMove);
+          holder.removeEventListener("pointerup", onUp);
+          holder.removeEventListener("pointercancel", onUp);
+          holder.classList.remove("lifted");
+          try {
+            await movePost(boardId, id, x, y, topZ);
+          } catch (e) {
+            console.error("Couldn't move the post:", e);
+            flash("Couldn't move that post");
+            dragging.delete(id);
+            putBack(id); // snaps back to where it was
+            return;
+          }
+          dragging.delete(id);
+        };
+        holder.addEventListener("pointermove", onMove);
+        holder.addEventListener("pointerup", onUp);
+        holder.addEventListener("pointercancel", onUp);
+      });
 
       window.addEventListener("resize", () => {
         for (const holder of placed.values()) {
@@ -210,6 +665,9 @@
           return;
         }
         me = user;
+        getProfile(user.uid)
+          .then((profile) => { if (profile) myName = profile.displayName; })
+          .catch(console.error);
 
         if (!boardId) {
           window.location.href = "/dashboard";
@@ -251,9 +709,6 @@
       document.querySelector("#post-btn").addEventListener("click", () => {
         window.location.href = "/create-post?id=" + boardId;
       });
-
-      // The other three feature buttons (#draw-btn, #game-btn, #burn-btn)
-      // don't do anything yet.
     </script>
   </body>
 </html>
@@ -268,6 +723,139 @@
     display: none !important;
   }
 
+  /* the game widget and the line of games that pops up above it */
+  .tool-wrap {
+    position: relative;
+  }
+  .game-menu {
+    position: absolute;
+    bottom: calc(100% + 0.9rem);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column-reverse; /* the first game sits right above the widget */
+    align-items: center;
+    gap: 0.9rem;
+  }
+  .game-opt {
+    position: relative;
+    width: 62px;
+    height: 62px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.35));
+    transition: transform 0.15s;
+  }
+  .game-opt:hover {
+    transform: scale(1.1) rotate(-3deg);
+  }
+  .game-opt svg {
+    width: 100%;
+    height: 100%;
+  }
+  .game-label {
+    position: absolute;
+    right: calc(100% + 0.7rem);
+    top: 50%;
+    transform: translateY(-50%) rotate(-1deg);
+    padding: 0.15rem 0.8rem;
+    background: #f8e57a;
+    box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.35);
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.3rem;
+    color: #2b2410;
+    white-space: nowrap;
+  }
+
+  /* moving posts */
+  .move-mode .placed {
+    cursor: grab;
+    touch-action: none;
+  }
+  .placed.lifted {
+    cursor: grabbing;
+    filter: drop-shadow(8px 14px 10px rgba(0, 0, 0, 0.4));
+  }
+  .move-mode .placed .post * {
+    pointer-events: none; /* while moving, the whole post is just a handle */
+  }
+
+  /* the tool that is currently picked up lifts off the board */
+  .tool.active {
+    transform: translateY(-10px) rotate(-8deg);
+    filter: drop-shadow(0 0 8px #fff3a0) drop-shadow(2px 6px 4px rgba(0, 0, 0, 0.4));
+  }
+
+  /* pencil colors: a strip of paper above the tool buttons */
+  .palette {
+    position: absolute;
+    right: 3.4rem;
+    bottom: calc(3.2rem + 62px + 1.6rem);
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.9rem;
+    background: #fdfcf5;
+    box-shadow: 2px 4px 8px rgba(0, 0, 0, 0.4);
+    transform: rotate(-1deg);
+  }
+  .palette .pen {
+    min-width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    border: 2px solid #2b2410;
+    border-radius: 50%;
+    background: #fff;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1rem;
+    color: #2b2410;
+    cursor: pointer;
+  }
+  .palette .pen:not(:empty) {
+    padding: 0 0.6rem;
+    border-radius: 1rem;
+  }
+  .palette .pen.active {
+    outline: 3px solid #b3541e;
+    outline-offset: 2px;
+  }
+
+  /* a short instruction while a tool is picked up */
+  .mode-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 3.2rem;
+    transform: translateX(-50%) rotate(0.6deg);
+    z-index: 3;
+    margin: 0;
+    padding: 0.3rem 1.2rem;
+    background: #f8e57a;
+    box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.35);
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.4rem;
+    color: #2b2410;
+    white-space: nowrap;
+  }
+
+  .drawing-mode canvas.draw-img {
+    cursor: crosshair;
+    touch-action: none; /* so dragging on a touch screen draws instead of scrolling */
+  }
+  .burn-mode .placed {
+    cursor: pointer;
+  }
+
+  /* after a burn, the post fades back in */
+  .placed.regrow {
+    animation: regrow 0.7s ease-out;
+  }
+  @keyframes regrow {
+    from { opacity: 0; filter: brightness(1.8); }
+    to { opacity: 1; filter: none; }
+  }
   /* shown when the board can't be opened */
   .load-error {
     position: absolute;
@@ -323,6 +911,11 @@
   }
   .people.open .pop-stick {
     transform: translateX(0);
+  }
+  /* only the visible parts of the member list take clicks */
+  .people .stick-head,
+  .people.open .pop-stick {
+    pointer-events: auto;
   }
 
   /* the add stick uses slightly smaller text so "+ add username" fits */
@@ -468,6 +1061,7 @@
     left: 0;
     top: 3.4rem;
     z-index: 4;
+    pointer-events: none; /* the invisible box around the hidden sticks must not block posts under it */
   }
 
   /* exit button, bottom left */

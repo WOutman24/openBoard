@@ -94,6 +94,64 @@
 .post-list .item-text {
   overflow-wrap: anywhere;
 }
+/* ticked-off items */
+.post-list li {
+  cursor: pointer;
+}
+.post-list li.done .box {
+  background: #2b2410;
+}
+.post-list li.done .item-text {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+/* tic-tac-toe */
+.post-ttt .ttt-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: #2b2410; /* shows through the gaps as the grid lines */
+  border: 2px solid #2b2410;
+}
+.post-ttt .cell {
+  aspect-ratio: 1;
+  padding: 0;
+  background: #fdfcf5;
+  border: none;
+  font-family: "Caveat Brush", cursive;
+  font-size: 2.6rem;
+  line-height: 1;
+  color: #2b2410;
+  cursor: pointer;
+}
+.post-ttt .cell:hover:empty {
+  background: #f3edd0;
+}
+.post-ttt .cell.x {
+  color: #d32f2f;
+}
+.post-ttt .cell.o {
+  color: #1e63c8;
+}
+.game-status {
+  margin: 0.6rem 0 0;
+  text-align: center;
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+.game-reset {
+  display: block;
+  margin: 0.5rem auto 0;
+  padding: 0.2rem 1rem;
+  background: #f8e57a;
+  border: none;
+  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.35);
+  font-family: "Patrick Hand", cursive;
+  font-size: 1.15rem;
+  color: #2b2410;
+  cursor: pointer;
+}
 
 /* photo: a polaroid, with room for a title underneath */
 .post-photo .post-inner {
@@ -145,4 +203,22 @@
   font-size: 1.3rem;
   line-height: 1.1;
   overflow-wrap: anywhere;
+}
+
+/* dots and boxes */
+.post-dots .dots-board {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.post-dots .edge {
+  cursor: pointer;
+}
+.post-dots .edge:hover {
+  stroke: rgba(43, 36, 16, 0.3);
+}
+.game-score {
+  margin: 0.2rem 0 0;
+  text-align: center;
+  font-size: 1.05rem;
 }

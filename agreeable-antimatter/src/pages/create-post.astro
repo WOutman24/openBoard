@@ -74,7 +74,7 @@
     <script>
       import "../styles/posts.css";
       import { onUserChanged } from "../lib/auth.js";
-      import { getBoard, createPost, POST_LIMITS } from "../lib/boards.js";
+      import { getBoard, createPost, POST_LIMITS, GAME_TYPES } from "../lib/boards.js";
       import { buildPostElement } from "../lib/postView.js";
 
       const boardId = new URLSearchParams(window.location.search).get("id");
@@ -185,7 +185,8 @@
         drawItemRows();
         updateCounts();
         drawPreview();
-        showStep("form");
+        // games have nothing to customize, so they go straight to picking a spot
+        showStep(GAME_TYPES.includes(type) ? "place" : "form");
       }
 
       // ---------- step 2: the form ----------
@@ -434,7 +435,7 @@
 
       // ---------- buttons ----------
       backBtn.addEventListener("click", () => {
-        if (step === "place") showStep("form");
+        if (step === "place") showStep(GAME_TYPES.includes(draft.type) ? "type" : "form");
         else if (step === "form") showStep("type");
         else window.location.href = "/board?id=" + boardId;
       });
@@ -475,7 +476,10 @@
         try {
           const board = await getBoard(boardId);
           if (!board) throw new Error("Board not found");
-          showStep("type");
+          // the board's game widget opens this page with ?type=ttt (or dots) to skip the type choice
+          const wanted = new URLSearchParams(window.location.search).get("type");
+          if (GAME_TYPES.includes(wanted)) chooseType(wanted);
+          else showStep("type");
         } catch (e) {
           console.error(e);
           window.location.href = "/dashboard";
