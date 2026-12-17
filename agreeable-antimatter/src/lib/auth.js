@@ -15,7 +15,7 @@ function toEmail(username) {
 function cleanUsername(username) {
   const name = username.trim().toLowerCase();
   if (!/^[a-z0-9_]{3,20}$/.test(name)) {
-    throw new Error("Username must be 3-20 letters, numbers, or underscores.");
+    throw new Error("Username must be 3-20 letters, numbers, or \"_\"");
   }
   return name;
 }

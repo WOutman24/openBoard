@@ -1,0 +1,309 @@
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>openBoard - Login</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Patrick+Hand&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main class="board">
+      <div class="note-wrap">
+        <form class="note" id="login-form">
+          <h1>OPEN BOARD</h1>
+
+          <div class="fields">
+            <label hidden id="display-label">Display Name: <input id="display" type="text" /></label>
+            <label>Username: <input id="username" type="text" autocomplete="username" /></label>
+            <label>Password: <input id="password" type="password" autocomplete="current-password" /></label>
+            <p id="error"></p>
+          </div>
+
+          <div class="actions">
+            <button type="submit" id="submit-btn">Login</button>
+            <button type="button" id="toggle-mode">Create Account</button>
+          </div>
+        </form>
+      </div>
+    </main>
+
+    <script>
+  		import { logIn, signUp } from "../lib/auth.js";
+
+  		const form = document.querySelector("#login-form");
+  		const toggle = document.querySelector("#toggle-mode");
+  		const submitBtn = document.querySelector("#submit-btn");
+  		const displayLabel = document.querySelector("#display-label");
+  		const error = document.querySelector("#error");
+  		const usernameInput = document.querySelector("#username");
+  		const passwordInput = document.querySelector("#password");
+  		const displayInput = document.querySelector("#display");
+
+  		let creating = false;
+
+  		toggle.addEventListener("click", () => {
+    		creating = !creating;
+    		form.classList.toggle("creating", creating);
+    		displayLabel.hidden = !creating;
+    		submitBtn.textContent = creating ? "Create Account" : "Login";
+    		toggle.textContent = creating ? "Back to Login" : "Create Account";
+    		error.textContent = "";
+    		error.classList.remove("ok");
+  		});
+
+  		// Turns a Firebase error into text a person can read
+  		function friendlyError(e) {
+    		switch (e.code) {
+      		case "auth/invalid-credential":
+      		case "auth/user-not-found":
+      		case "auth/wrong-password":
+        		return "Incorrect username or password";
+      		case "auth/email-already-in-use":
+        		return "That username is already taken";
+      		case "auth/weak-password":
+        		return "Password must be at least 6 characters";
+      		case "auth/too-many-requests":
+        		return "Too many tries. Wait a moment.";
+      		case "auth/network-request-failed":
+        		return "Network problem. Try again.";
+      		default:
+        		return e.message; // our own username rule message lands here
+    		}
+  		}
+
+  		form.addEventListener("submit", async (event) => {
+    		event.preventDefault(); // stops the browser from reloading the page
+    		error.textContent = "";
+    		error.classList.remove("ok");
+
+    		const username = usernameInput.value;
+    		const password = passwordInput.value;
+    		const display = displayInput.value;
+
+    		if (!username || !password || (creating && !display)) {
+      		error.textContent = "Please fill in every field.";
+      		return;
+    		}
+
+    		submitBtn.disabled = true;
+    		try {
+      			if (creating) {
+        		await signUp(username, password, display);
+      			} else {
+        			await logIn(username, password);
+      			}
+      			error.classList.add("ok");
+      			error.textContent = creating ? "Account created!" : "Logged in!";
+      			window.location.href = "/dashboard";
+   			} catch (e) {
+      			error.textContent = friendlyError(e);
+    		} finally {
+      			submitBtn.disabled = false;
+    		}
+  		});
+	</script>
+  </body>
+</html>
+
+<style is:global>
+  html, body {
+    margin: 0;
+    height: 100%;
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>
+
+<style>
+  .board {
+    position: relative;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background-color: #c68e56;
+    background-image:
+      radial-gradient(rgba(90, 55, 20, 0.35) 1px, transparent 1.5px),
+      radial-gradient(rgba(255, 220, 170, 0.3) 1px, transparent 1.5px);
+    background-size: 14px 14px, 23px 23px;
+    background-position: 0 0, 7px 9px;
+    /* To use your real cork image instead, export it to /public/cork.jpg and use:
+       background-image: url("/cork.jpg"); background-size: cover; */
+  }
+
+  /* wooden frame around the whole screen (stays put even if the page scrolls) */
+  .board::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    box-shadow:
+      inset 0 0 0 3px #3f2610,                 /* dark outer edge */
+      inset 0 0 0 26px #7a4e2a,                /* the wood itself: 26px = frame width */
+      inset 0 0 0 28px #3f2610,                /* thin dark line where wood meets cork */
+      inset 0 0 40px 28px rgba(0, 0, 0, 0.35); /* shadow the frame casts on the cork */
+  }
+
+  /* a screw in each corner of the frame */
+  .board::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    background-image:
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px);
+    background-size: 26px 26px;
+    background-repeat: no-repeat;
+    background-position: left top, right top, left bottom, right bottom;
+  }
+
+  /* The wrapper holds the size, the tilt, the shadow, and the thumb tack.
+     Both modes (login and create account) use this same square. */
+  .note-wrap {
+    position: relative;
+    width: min(420px, 86vw);
+    aspect-ratio: 1 / 1;
+    transform: rotate(-1.5deg);
+    filter: drop-shadow(4px 8px 8px rgba(0, 0, 0, 0.35));
+  }
+
+  /* red thumb tack */
+  .note-wrap::before {
+    content: "";
+    position: absolute;
+    top: -9px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff9a8f, #d32f2f 55%, #8e1b1b);
+    box-shadow: 1px 3px 4px rgba(0, 0, 0, 0.4);
+    z-index: 2;
+  }
+
+  .note {
+    --fold: 70px; /* size of the folded corner */
+    --login-shift: 2rem; /* how far Login moves left on the login page: raise to go further left */
+    --create-bottom: 1.6rem; /* space under the buttons on the create account page: raise to lift them higher */
+    position: relative;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 2.4rem 2rem 2.3rem; /* the last number is the space under the buttons */
+    background: #f8e57a;
+    /* cuts the bottom-left corner off so the cork shows through */
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% 100%,
+      var(--fold) 100%,
+      0 calc(100% - var(--fold))
+    );
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.6rem; /* base text size for labels and buttons */
+    color: #2b2410;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  /* create account page only: more room under the buttons */
+  .note.creating {
+    padding-bottom: var(--create-bottom);
+  }
+
+  /* the flap of paper folded up over the cut corner */
+  .note::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: var(--fold);
+    height: var(--fold);
+    background: linear-gradient(45deg, transparent 50%, #e2cc55 50%, #fff3a8 100%);
+  }
+
+  h1 {
+    margin: 0 0 0.5rem;
+    text-align: center;
+    font-family: "Caveat Brush", cursive;
+    font-size: 3.1rem;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+  }
+
+  /* fills the space between the title and the buttons and centers the fields in it */
+  .fields {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1.5rem;
+  }
+
+  /* create account page: three fields instead of two, so tighten the spacing to make everything fit */
+  .note.creating .fields {
+    gap: 0.9rem;
+  }
+
+  label {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid #2b2410;
+    font: inherit;
+    color: inherit;
+    padding: 0 0.2rem;
+  }
+  input:focus {
+    outline: none;
+    border-bottom-color: #b3541e;
+  }
+
+  #error {
+  	min-height: 1.3em;
+  	margin: 0;
+  	font-size: 1.15rem;
+  	color: #a3200f;
+  	text-align: center;
+	}
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 1.5rem;
+    padding-left: 4.5rem; /* keeps the buttons clear of the folded corner */
+  }
+
+  /* login page only: slide the Login button left, away from Create Account */
+  .note:not(.creating) #submit-btn {
+    margin-right: var(--login-shift);
+  }
+
+  button {
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    padding: 0.2rem 0.4rem;
+  }
+  button:hover {
+    text-decoration: underline;
+  }
+</style>
