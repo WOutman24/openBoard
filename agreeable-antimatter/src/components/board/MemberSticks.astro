@@ -1,0 +1,104 @@
+---
+// Members: a user icon on a popsicle stick. Clicking it slides out one stick per member.
+// board.astro fills #member-sticks; those sticks are made by the script, so their styles are global.
+---
+
+<nav class="people" id="people">
+  <button type="button" class="pop-stick stick-head" id="people-btn" aria-label="Show members" aria-expanded="false">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="28" fill="#8d9298" stroke="#3a3d40" stroke-width="2.5" />
+      <circle cx="32" cy="25" r="8" fill="#ffffff" />
+      <path d="M16 50c2-10 10-14 16-14s14 4 16 14a28 28 0 01-32 0z" fill="#d7d9db" />
+    </svg>
+  </button>
+  <ul id="member-sticks"></ul>
+</nav>
+
+<style is:global>
+  /* a popsicle stick: slides out from under the wooden frame on the left */
+  .pop-stick {
+    box-sizing: border-box;
+    width: 250px;
+    height: 54px;
+    margin: 0 0 0.6rem;
+    padding: 0 1.2rem 0 3rem; /* the left padding keeps the text clear of the frame */
+    display: flex;
+    align-items: center;
+    list-style: none;
+    border-radius: 0 27px 27px 0;
+    background: linear-gradient(180deg, #f3dcae, #e0b97a);
+    box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.35);
+    font-family: "Patrick Hand", cursive;
+    font-size: 2.1rem; /* the names: raise this to make the text even bigger */
+    color: #3a2a14;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transform: translateX(-110%);
+    transition: transform 0.25s ease;
+    transition-delay: calc(var(--i, 0) * 60ms);
+  }
+
+  .people.open .pop-stick {
+    transform: translateX(0);
+  }
+
+  /* only the visible parts of the member list take clicks */
+  .people .stick-head,
+  .people.open .pop-stick {
+    pointer-events: auto;
+  }
+
+  /* the add stick uses slightly smaller text so "+ add username" fits */
+  .pop-stick.add {
+    font-size: 1.7rem;
+  }
+
+  /* the stick with the user icon on it is always out */
+  .people .stick-head {
+    width: 140px;
+    margin: 0;
+    padding: 0 0.35rem 0 0;
+    justify-content: flex-end;
+    border: none;
+    cursor: pointer;
+    transform: none;
+    transition-delay: 0s;
+  }
+
+  .stick-head svg {
+    width: 46px;
+    height: 46px;
+  }
+
+  /* the "add person" input */
+  .pop-stick input {
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    font: inherit;
+    color: inherit;
+  }
+
+  .pop-stick input::placeholder {
+    color: rgba(58, 42, 20, 0.6);
+  }
+
+  #member-sticks {
+    margin: 0.6rem 0 0;
+    padding: 0;
+  }
+</style>
+
+<style>
+  /* members: sits at the left edge, under the frame */
+  .people {
+    position: absolute;
+    left: 0;
+    top: 3.4rem;
+    z-index: 4;
+    pointer-events: none; /* the invisible box around the hidden sticks must not block posts under it */
+  }
+</style>

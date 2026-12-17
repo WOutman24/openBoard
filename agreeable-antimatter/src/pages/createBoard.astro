@@ -1,15 +1,8 @@
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
-    <title>openBoard - Create Board</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Patrick+Hand&display=swap"
-      rel="stylesheet"
-    />
-  </head>
-  <body>
+---
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout title="openBoard - Create Board">
     <main class="board" data-theme="wood">
       <section class="paper">
         <div class="rows">
@@ -22,6 +15,12 @@
           <div class="row">
             <span class="label">Frame:</span>
             <div id="themes" role="radiogroup" aria-label="Board frame"></div>
+            <span></span>
+          </div>
+
+          <div class="row">
+            <span class="label">Banner:</span>
+            <div id="banners" role="radiogroup" aria-label="Title banner"></div>
             <span></span>
           </div>
 
@@ -44,11 +43,11 @@
     </main>
 
     <script>
-      import "../styles/posts.css"; // brings in the paper grain texture
       import "../styles/themes.css";
+      import "../styles/banners.css";
       import { onUserChanged, getProfile } from "../lib/auth.js";
       import { createBoard, updateBoard, getBoard, findUserByUsername } from "../lib/boards.js";
-      import { THEMES, cleanTheme } from "../lib/themes.js";
+      import { THEMES, cleanTheme, BANNERS, cleanBanner } from "../lib/themes.js";
 
       const titleInput = document.querySelector("#title");
       const addInput = document.querySelector("#add-user");
@@ -66,6 +65,8 @@
       let me = null;     // the logged-in user
       const added = [];  // everyone added so far (not counting you): { uid, username, displayName }
       let theme = "wood";
+      let banner = "paper";
+      const bannersEl = document.querySelector("#banners");
 
       // One button per frame theme; picking one changes this page's frame right away
       function drawThemes() {
@@ -90,6 +91,31 @@
       }
       drawThemes();
 
+      // One small sample of each title banner; picking one highlights it
+      function drawBanners() {
+        bannersEl.innerHTML = "";
+        for (const b of BANNERS) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "banner-opt" + (b.id === banner ? " on" : "");
+          btn.title = b.name;
+          btn.setAttribute("role", "radio");
+          btn.setAttribute("aria-checked", b.id === banner);
+          btn.setAttribute("aria-label", b.name);
+          const sample = document.createElement("span");
+          sample.className = "bnr";
+          sample.dataset.banner = b.id;
+          sample.textContent = b.name;
+          btn.appendChild(sample);
+          btn.addEventListener("click", () => {
+            banner = b.id;
+            drawBanners();
+          });
+          bannersEl.appendChild(btn);
+        }
+      }
+      drawBanners();
+
       onUserChanged(async (user) => {
         if (!user) {
           window.location.href = "/login";
@@ -111,6 +137,8 @@
           theme = cleanTheme(board.theme);
           mainEl.dataset.theme = theme;
           drawThemes();
+          banner = cleanBanner(board.banner);
+          drawBanners();
           const others = board.members.filter((uid) => uid !== me.uid);
           const profiles = await Promise.all(others.map((uid) => getProfile(uid)));
           added.length = 0;
@@ -208,8 +236,8 @@
         createBtn.disabled = true;
         try {
           const uids = added.map((p) => p.uid);
-          if (editId) await updateBoard(editId, { name: title, theme, memberUids: uids });
-          else await createBoard(title, uids, theme);
+          if (editId) await updateBoard(editId, { name: title, theme, banner, memberUids: uids });
+          else await createBoard(title, uids, theme, banner);
           window.location.href = "/dashboard";
         } catch (e) {
           console.error(e);
@@ -218,8 +246,7 @@
         }
       });
     </script>
-  </body>
-</html>
+</Layout>
 
 <!-- Global styles: these also apply to the rows that the script creates -->
 <style is:global>
@@ -234,6 +261,25 @@
   }
   .remove-btn:hover {
     color: #7f1010;
+  }
+  #banners {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .banner-opt {
+    padding: 0.35rem;
+    background: rgba(198, 142, 86, 0.35); /* a little cork behind each sample, so the white paper one shows up */
+    border: 2px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .banner-opt.on {
+    border-color: #d32f2f;
+  }
+  .banner-opt .bnr {
+    font-size: 0.95rem;
+    min-width: 0;
   }
   #themes {
     display: flex;
@@ -262,13 +308,6 @@
     height: 1.3rem;
     border-radius: 50%;
     border: 1px solid rgba(0, 0, 0, 0.45);
-  }
-  html, body {
-    margin: 0;
-    height: 100%;
-  }
-  [hidden] {
-    display: none !important;
   }
 
   /* every row (title, each added person, add user) shares the same three columns */
@@ -314,49 +353,11 @@
 
 <style>
   .board {
-    position: relative;
     box-sizing: border-box;
     height: 100vh;
     padding: 3.4rem;
     display: flex;
     justify-content: center;
-    background-color: #c68e56;
-    background-image:
-      radial-gradient(rgba(90, 55, 20, 0.35) 1px, transparent 1.5px),
-      radial-gradient(rgba(255, 220, 170, 0.3) 1px, transparent 1.5px);
-    background-size: 14px 14px, 23px 23px;
-    background-position: 0 0, 7px 9px;
-  }
-
-  /* wooden frame around the whole screen */
-  .board::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 5;
-    box-shadow:
-      inset 0 0 0 3px #3f2610,
-      inset 0 0 0 26px #7a4e2a,
-      inset 0 0 0 28px #3f2610,
-      inset 0 0 40px 28px rgba(0, 0, 0, 0.35);
-  }
-
-  /* a screw in each corner of the frame */
-  .board::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 6;
-    background-image:
-      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
-      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
-      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
-      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px);
-    background-size: 26px 26px;
-    background-repeat: no-repeat;
-    background-position: left top, right top, left bottom, right bottom;
   }
 
   /* the white paper in the middle */

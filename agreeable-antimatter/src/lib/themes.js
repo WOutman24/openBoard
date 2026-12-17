@@ -12,3 +12,17 @@ export const THEME_IDS = THEMES.map((t) => t.id);
 export function cleanTheme(id) {
   return THEME_IDS.includes(id) ? id : "wood";
 }
+
+// Title banner styles (the look is in styles/banners.css, keyed by data-banner)
+export const BANNERS = [
+  { id: "paper", name: "Paper" },
+  { id: "wood", name: "Wood sign" },
+  { id: "chalk", name: "Chalkboard" },
+  { id: "neon", name: "Neon" },
+  { id: "ribbon", name: "Ribbon" },
+  { id: "metal", name: "Metal plate" },
+];
+export const BANNER_IDS = BANNERS.map((b) => b.id);
+export function cleanBanner(id) {
+  return BANNER_IDS.includes(id) ? id : "paper";
+}

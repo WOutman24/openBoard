@@ -1,0 +1,48 @@
+---
+// The night: darkens the board in the evening (by each viewer's own clock), lit by three lamps you can't see.
+// board.astro sets --night (0 = day, 1 = full night) on #night.
+---
+
+<div class="night" id="night" aria-hidden="true">
+  <div class="night-dark"></div>
+  <div class="night-glow"></div>
+</div>
+
+<style is:global>
+  /* night: dark all over except three pools of warm light from lamps hanging above the board */
+  .night {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: var(--night, 0);
+    transition: opacity 3s;
+  }
+
+  .night-dark {
+    position: absolute;
+    inset: 0;
+    background: rgba(6, 10, 38, 0.68);
+    --pool: transparent 0 22%, #000 100%;
+    -webkit-mask-image:
+      radial-gradient(ellipse 30% 100% at 17% -6%, var(--pool)),
+      radial-gradient(ellipse 30% 100% at 50% -6%, var(--pool)),
+      radial-gradient(ellipse 30% 100% at 83% -6%, var(--pool));
+    mask-image:
+      radial-gradient(ellipse 30% 100% at 17% -6%, var(--pool)),
+      radial-gradient(ellipse 30% 100% at 50% -6%, var(--pool)),
+      radial-gradient(ellipse 30% 100% at 83% -6%, var(--pool));
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
+  .night-glow {
+    position: absolute;
+    inset: 0;
+    mix-blend-mode: screen;
+    background:
+      radial-gradient(ellipse 24% 70% at 17% -6%, rgba(255, 196, 110, 0.32), transparent 72%),
+      radial-gradient(ellipse 24% 70% at 50% -6%, rgba(255, 196, 110, 0.32), transparent 72%),
+      radial-gradient(ellipse 24% 70% at 83% -6%, rgba(255, 196, 110, 0.32), transparent 72%);
+  }
+</style>

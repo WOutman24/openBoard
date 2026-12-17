@@ -1,211 +1,34 @@
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
-    <title>openBoard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Patrick+Hand&display=swap"
-      rel="stylesheet"
-    />
-  </head>
-  <body>
+---
+import Layout from "../layouts/Layout.astro";
+import NightSky from "../components/board/NightSky.astro";
+import MemberSticks from "../components/board/MemberSticks.astro";
+import ExitButton from "../components/board/ExitButton.astro";
+import TrashCan from "../components/board/TrashCan.astro";
+import ConfirmDialog from "../components/board/ConfirmDialog.astro";
+import Toolbar from "../components/board/Toolbar.astro";
+---
+
+<Layout title="openBoard">
     <main class="board">
-      <!-- night: darkens the board at night (by the viewer's own clock), lit by lamps you can't see -->
-      <div class="night" id="night" aria-hidden="true">
-        <div class="night-dark"></div>
-        <div class="night-glow"></div>
-      </div>
+      <NightSky />
 
       <!-- title banner -->
       <header class="banner">
-        <h1 class="banner-paper" id="board-title"></h1>
+        <h1 class="banner-paper bnr" data-banner="paper" id="board-title"></h1>
       </header>
 
-      <!-- members: a user icon on a popsicle stick; click it to slide the member sticks out -->
-      <nav class="people" id="people">
-        <button type="button" class="pop-stick stick-head" id="people-btn" aria-label="Show members" aria-expanded="false">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="32" cy="32" r="28" fill="#8d9298" stroke="#3a3d40" stroke-width="2.5" />
-            <circle cx="32" cy="25" r="8" fill="#ffffff" />
-            <path d="M16 50c2-10 10-14 16-14s14 4 16 14a28 28 0 01-32 0z" fill="#d7d9db" />
-          </svg>
-        </button>
-        <ul id="member-sticks"></ul>
-      </nav>
+      <MemberSticks />
 
       <!-- every post on this board is stuck onto this layer by the script -->
       <div class="posts" id="posts"></div>
 
-      <!-- exit: back to the dashboard -->
-      <button type="button" class="exit" id="exit-btn" aria-label="Back to dashboard" title="Back to dashboard">
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <defs>
-            <radialGradient id="exitGrad" cx="35%" cy="30%" r="75%">
-              <stop offset="0" stop-color="#f6f6f6" />
-              <stop offset="1" stop-color="#8d9298" />
-            </radialGradient>
-          </defs>
-          <circle cx="32" cy="32" r="28" fill="url(#exitGrad)" stroke="#5a5e62" stroke-width="2.5" />
-          <path d="M16 38h22a10 10 0 000-20H24" fill="none" stroke="#d32f2f" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M24 30l-8 8 8 8" fill="none" stroke="#d32f2f" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
+      <ExitButton />
 
-      <!-- trash: pick up the hand, then drag one of your own posts onto it to throw it away -->
-      <button type="button" class="trash" id="trash-btn" aria-label="Trash can" title="Trash: drag one of your posts here to throw it away">
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <defs>
-            <radialGradient id="trashGrad" cx="35%" cy="30%" r="75%">
-              <stop offset="0" stop-color="#f6f6f6" />
-              <stop offset="1" stop-color="#8d9298" />
-            </radialGradient>
-          </defs>
-          <circle cx="32" cy="32" r="28" fill="url(#trashGrad)" stroke="#5a5e62" stroke-width="2.5" />
-          <g class="trash-lid">
-            <rect x="19" y="16" width="26" height="5" rx="2" fill="#4a4f54" />
-            <rect x="28" y="12.5" width="8" height="4.5" rx="1.5" fill="#4a4f54" />
-          </g>
-          <path d="M21.5 24h21l-1.8 22a3 3 0 01-3 2.7H26.3a3 3 0 01-3-2.7z" fill="#6b7076" stroke="#3b3f43" stroke-width="2" stroke-linejoin="round" />
-          <path d="M28 29v15M32 29v15M36 29v15" stroke="#c9cdd1" stroke-width="2" stroke-linecap="round" />
-        </svg>
-      </button>
+      <TrashCan />
 
-      <!-- "are you sure?" box, shown before a post is thrown away -->
-      <div class="confirm" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-text">
-        <div class="confirm-card">
-          <p class="confirm-text" id="confirm-text"></p>
-          <div class="confirm-buttons">
-            <button type="button" id="confirm-no">Keep it</button>
-            <button type="button" id="confirm-yes" class="danger">Throw Away</button>
-          </div>
-        </div>
-      </div>
+      <ConfirmDialog />
 
-      <!-- a short instruction while the pencil or the lighter is picked up -->
-      <p class="mode-hint" id="mode-hint" hidden></p>
-
-      <!-- pencil colors, shown while the pencil is picked up -->
-      <div class="palette" id="palette" hidden></div>
-
-      <!-- feature buttons, left to right: move, draw, game, burn, post -->
-      <div class="tools">
-        <button type="button" class="tool" id="move-btn" aria-label="Move posts" title="Move posts around">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="32" cy="32" r="28" fill="#f3e3b0" stroke="#2b2410" stroke-width="2.5" />
-            <path d="M32 14v36M14 32h36" stroke="#2b2410" stroke-width="4" stroke-linecap="round" />
-            <path d="M26 20l6-7 6 7M26 44l6 7 6-7M20 26l-7 6 7 6M44 26l7 6-7 6" fill="none" stroke="#2b2410" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
-
-        <button type="button" class="tool" id="draw-btn" aria-label="Draw" title="Draw on a paper">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <g transform="rotate(45 32 32)" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round">
-              <rect x="25" y="6" width="14" height="8" rx="2" fill="#f2a3a3" />
-              <rect x="25" y="14" width="14" height="30" fill="#ffd93b" />
-              <path d="M25 44h14l-7 14z" fill="#f3d9b1" />
-              <path d="M30 54l2 4 2-4z" fill="#2b2410" />
-            </g>
-          </svg>
-        </button>
-
-        <!-- the game widget: click it and every game pops up in a line above it -->
-        <div class="tool-wrap">
-          <div class="game-menu" id="game-menu" hidden>
-            <button type="button" class="game-opt" data-game="ttt" aria-label="Tic-tac-toe">
-              <span class="game-label">Tic-tac-toe</span>
-              <svg viewBox="0 0 64 64" aria-hidden="true">
-                <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
-                <path d="M24 6v52M40 6v52M6 24h52M6 40h52" stroke="#111" stroke-width="3" />
-                <circle cx="15" cy="15" r="5" fill="none" stroke="#111" stroke-width="3" />
-                <path d="M27 27l10 10M37 27l-10 10" stroke="#111" stroke-width="3" stroke-linecap="round" />
-              </svg>
-            </button>
-            <button type="button" class="game-opt" data-game="c4" aria-label="Connect Four">
-              <span class="game-label">Connect Four</span>
-              <svg viewBox="0 0 64 64" aria-hidden="true">
-                <rect x="6" y="8" width="52" height="48" rx="4" fill="#1e63c8" stroke="#12408a" stroke-width="3" />
-                <g stroke="#12408a" stroke-width="1.5">
-                  <circle cx="17" cy="19" r="5.5" fill="#fdfcf5" /><circle cx="32" cy="19" r="5.5" fill="#fdfcf5" /><circle cx="47" cy="19" r="5.5" fill="#fdfcf5" />
-                  <circle cx="17" cy="32" r="5.5" fill="#fdfcf5" /><circle cx="32" cy="32" r="5.5" fill="#d32f2f" /><circle cx="47" cy="32" r="5.5" fill="#fdfcf5" />
-                  <circle cx="17" cy="45" r="5.5" fill="#d32f2f" /><circle cx="32" cy="45" r="5.5" fill="#ffd400" /><circle cx="47" cy="45" r="5.5" fill="#ffd400" />
-                </g>
-              </svg>
-            </button>
-            <button type="button" class="game-opt" data-game="hangman" aria-label="Hangman">
-              <span class="game-label">Hangman</span>
-              <svg viewBox="0 0 64 64" aria-hidden="true">
-                <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
-                <path d="M14 52h22M20 52V12h22v8" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-                <circle cx="42" cy="26" r="5" fill="none" stroke="#d32f2f" stroke-width="3" />
-                <path d="M42 31v11M42 35l-6 5M42 35l6 5M42 42l-5 8M42 42l5 8" fill="none" stroke="#d32f2f" stroke-width="2.5" stroke-linecap="round" />
-              </svg>
-            </button>
-            <button type="button" class="game-opt" data-game="sudoku" aria-label="Sudoku">
-              <span class="game-label">Sudoku</span>
-              <svg viewBox="0 0 64 64" aria-hidden="true">
-                <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
-                <path d="M23.3 6v52M40.6 6v52M6 23.3h52M6 40.6h52" stroke="#111" stroke-width="2.5" />
-                <g font-family="Patrick Hand, cursive" font-size="13" font-weight="700" fill="#111" text-anchor="middle">
-                  <text x="14.7" y="19">5</text><text x="49.3" y="19">3</text><text x="32" y="36.5">8</text><text x="14.7" y="53.5">2</text><text x="49.3" y="53.5">7</text>
-                </g>
-              </svg>
-            </button>
-            <button type="button" class="game-opt" data-game="dots" aria-label="Dots and boxes">
-              <span class="game-label">Dots and boxes</span>
-              <svg viewBox="0 0 64 64" aria-hidden="true">
-                <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
-                <rect x="14" y="14" width="18" height="18" fill="#d32f2f" opacity="0.35" />
-                <path d="M14 14h18v18H14zM32 32h18" fill="none" stroke="#d32f2f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
-                <g fill="#111">
-                  <circle cx="14" cy="14" r="3.5" /><circle cx="32" cy="14" r="3.5" /><circle cx="50" cy="14" r="3.5" />
-                  <circle cx="14" cy="32" r="3.5" /><circle cx="32" cy="32" r="3.5" /><circle cx="50" cy="32" r="3.5" />
-                  <circle cx="14" cy="50" r="3.5" /><circle cx="32" cy="50" r="3.5" /><circle cx="50" cy="50" r="3.5" />
-                </g>
-              </svg>
-            </button>
-          </div>
-          <button type="button" class="tool" id="game-btn" aria-label="Games" title="Games" aria-expanded="false">
-            <!-- a die, so the widget doesn't look like any one game -->
-            <svg viewBox="0 0 64 64" aria-hidden="true">
-              <g transform="rotate(-10 32 32)">
-                <rect x="8" y="8" width="48" height="48" rx="9" fill="#fdfcf5" stroke="#111" stroke-width="3" />
-                <g fill="#111">
-                  <circle cx="21" cy="21" r="4.2" /><circle cx="43" cy="21" r="4.2" />
-                  <circle cx="32" cy="32" r="4.2" />
-                  <circle cx="21" cy="43" r="4.2" /><circle cx="43" cy="43" r="4.2" />
-                </g>
-              </g>
-            </svg>
-          </button>
-        </div>
-
-        <button type="button" class="tool" id="string-btn" aria-label="String" title="Tie a string between two posts">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <path d="M12 46C20 20 44 20 52 46" fill="none" stroke="#c62828" stroke-width="3.5" stroke-linecap="round" />
-            <circle cx="12" cy="46" r="8" fill="#e53935" stroke="#2b2410" stroke-width="2.5" />
-            <circle cx="9.5" cy="43.5" r="2.2" fill="#ffb3ad" />
-            <circle cx="52" cy="46" r="8" fill="#e53935" stroke="#2b2410" stroke-width="2.5" />
-            <circle cx="49.5" cy="43.5" r="2.2" fill="#ffb3ad" />
-          </svg>
-        </button>
-
-        <button type="button" class="tool" id="burn-btn" aria-label="Burn a post" title="Burn a post">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <path d="M32 3c5 6 8 10 3 16-2 1.5-4 1.5-6 0-4-5-1-10 3-16z" fill="#f28a2e" stroke="#2b2410" stroke-width="2" stroke-linejoin="round" />
-            <rect x="22" y="22" width="20" height="10" rx="2" fill="#aeb3b8" stroke="#2b2410" stroke-width="2.5" />
-            <rect x="20" y="32" width="24" height="26" rx="4" fill="#6d7378" stroke="#2b2410" stroke-width="2.5" />
-          </svg>
-        </button>
-
-        <button type="button" class="tool" id="post-btn" aria-label="New post" title="New post">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <path d="M8 8h48v36L44 56H8z" fill="#f3e3b0" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round" />
-            <path d="M44 56V44h12" fill="#e2cc90" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round" />
-            <path d="M26 20v18M17 29h18" stroke="#2b2410" stroke-width="3" stroke-linecap="round" />
-          </svg>
-        </button>
-      </div>
+      <Toolbar />
     </main>
 
     <script>
@@ -234,11 +57,13 @@
       } from "../lib/boards.js";
       import { buildPostElement, setViewer, selectSudokuCell, getSudokuCell } from "../lib/postView.js";
       import { stopMusicFor } from "../lib/musicPlayer.js";
+      import { cleanBanner } from "../lib/themes.js";
       import { playTrashSound } from "../lib/sounds.js";
       import { burnAway } from "../lib/burn.js";
       import { installCrumple, applyCrumple } from "../lib/crumple.js";
       import "../styles/posts.css";
       import "../styles/themes.css";
+      import "../styles/banners.css";
 
       // The board's ID travels in the address: /board?id=abc123
       const boardId = new URLSearchParams(window.location.search).get("id");
@@ -949,6 +774,14 @@
         closeGameMenu();
       });
 
+      // clicking an empty spot on the board puts down whatever tool is in your hand
+      // (clicks on posts, strings, buttons and the pencil colors still go to them as usual)
+      mainEl.addEventListener("click", (event) => {
+        if (!mode) return;
+        if (event.target.closest(".placed, .string-hit, .tools, .palette, .confirm, .people, .exit, .trash, .banner")) return;
+        setMode(mode);
+      });
+
       // Draw papers on the board get a real canvas, so anyone with the pencil can draw straight on them.
       function makeDrawable(holder, post) {
         if (post.type !== "draw") return;
@@ -1252,6 +1085,7 @@
         }
 
         if (board.theme) mainEl.dataset.theme = board.theme; // frame theme chosen by the owner
+        titleEl.dataset.banner = cleanBanner(board.banner); // the title banner style chosen by the owner
         titleEl.textContent = board.name;
         document.title = board.name + " - openBoard";
 
@@ -1279,84 +1113,34 @@
         window.location.href = "/create-post?id=" + boardId;
       });
     </script>
-  </body>
-</html>
+</Layout>
 
-<!-- Global styles: these also apply to the sticks that the script creates -->
+<!-- Global styles: the posts layer, its strings and the tool modes (the script makes and changes these elements) -->
 <style is:global>
-  html, body {
-    margin: 0;
-    height: 100%;
-  }
-  [hidden] {
-    display: none !important;
-  }
-
-  /* the game widget and the line of games that pops up above it */
-  .tool-wrap {
-    position: relative;
-  }
-  .game-menu {
-    position: absolute;
-    bottom: calc(100% + 0.9rem);
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    flex-direction: column-reverse; /* the first game sits right above the widget */
-    align-items: center;
-    gap: 0.9rem;
-  }
-  .game-opt {
-    position: relative;
-    width: 62px;
-    height: 62px;
-    padding: 0;
-    background: none;
-    border: none;
-    cursor: pointer;
-    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.35));
-    transition: transform 0.15s;
-  }
-  .game-opt:hover {
-    transform: scale(1.1) rotate(-3deg);
-  }
-  .game-opt svg {
-    width: 100%;
-    height: 100%;
-  }
-  .game-label {
-    position: absolute;
-    right: calc(100% + 0.7rem);
-    top: 50%;
-    transform: translateY(-50%) rotate(-1deg);
-    padding: 0.15rem 0.8rem;
-    background: #f8e57a;
-    box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.35);
-    font-family: "Patrick Hand", cursive;
-    font-size: 1.3rem;
-    color: #2b2410;
-    white-space: nowrap;
-  }
-
   /* moving posts */
   .move-mode .placed {
     cursor: grab;
     touch-action: none;
   }
+
   .placed.lifted {
     cursor: grabbing;
     filter: drop-shadow(8px 14px 10px rgba(0, 0, 0, 0.4));
   }
+
   /* sudoku posts are wider than the others */
   .placed:has(.post-sudoku) {
     width: 300px;
   }
+
   .string-mode .placed {
     cursor: pointer;
   }
+
   .string-mode .placed .post * {
     pointer-events: none; /* with the string in hand, a click picks the post instead of using it */
   }
+
   .strings {
     position: absolute;
     inset: 0;
@@ -1365,12 +1149,14 @@
     overflow: visible;
     pointer-events: none;
   }
+
   .string-line {
     fill: none;
     stroke: #c62828;
     stroke-width: 2.6;
     stroke-linecap: round;
   }
+
   .string-shadow {
     fill: none;
     stroke: rgba(0, 0, 0, 0.3);
@@ -1378,19 +1164,23 @@
     stroke-linecap: round;
     filter: blur(1.5px);
   }
+
   .string-hit {
     fill: none;
     stroke: transparent;
     stroke-width: 16;
     stroke-linecap: round;
   }
+
   .string-mode .string-hit {
     pointer-events: stroke;
     cursor: pointer;
   }
+
   .string-mode .string-hit:hover {
     stroke: rgba(255, 255, 255, 0.35);
   }
+
   .string-pick {
     fill: none;
     stroke: #fff3a0;
@@ -1398,109 +1188,19 @@
     filter: drop-shadow(0 0 6px #ffe36b);
   }
 
-  /* night: dark all over except three pools of warm light from lamps hanging above the board */
-  .night {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    pointer-events: none;
-    opacity: var(--night, 0);
-    transition: opacity 3s;
-  }
-  .night-dark {
-    position: absolute;
-    inset: 0;
-    background: rgba(6, 10, 38, 0.68);
-    --pool: transparent 0 22%, #000 100%;
-    -webkit-mask-image:
-      radial-gradient(ellipse 30% 100% at 17% -6%, var(--pool)),
-      radial-gradient(ellipse 30% 100% at 50% -6%, var(--pool)),
-      radial-gradient(ellipse 30% 100% at 83% -6%, var(--pool));
-    mask-image:
-      radial-gradient(ellipse 30% 100% at 17% -6%, var(--pool)),
-      radial-gradient(ellipse 30% 100% at 50% -6%, var(--pool)),
-      radial-gradient(ellipse 30% 100% at 83% -6%, var(--pool));
-    -webkit-mask-composite: source-in;
-    mask-composite: intersect;
-  }
-  .night-glow {
-    position: absolute;
-    inset: 0;
-    mix-blend-mode: screen;
-    background:
-      radial-gradient(ellipse 24% 70% at 17% -6%, rgba(255, 196, 110, 0.32), transparent 72%),
-      radial-gradient(ellipse 24% 70% at 50% -6%, rgba(255, 196, 110, 0.32), transparent 72%),
-      radial-gradient(ellipse 24% 70% at 83% -6%, rgba(255, 196, 110, 0.32), transparent 72%);
-  }
   .move-mode .placed .post * {
     pointer-events: none; /* while moving, the whole post is just a handle */
-  }
-
-  /* the tool that is currently picked up lifts off the board */
-  .tool.active {
-    transform: translateY(-10px) rotate(-8deg);
-    filter: drop-shadow(0 0 8px #fff3a0) drop-shadow(2px 6px 4px rgba(0, 0, 0, 0.4));
-  }
-
-  /* pencil colors: a strip of paper above the tool buttons */
-  .palette {
-    position: absolute;
-    right: 3.4rem;
-    bottom: calc(3.2rem + 62px + 1.6rem);
-    z-index: 3;
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.5rem 0.9rem;
-    background: #fdfcf5;
-    box-shadow: 2px 4px 8px rgba(0, 0, 0, 0.4);
-    transform: rotate(-1deg);
-  }
-  .palette .pen {
-    min-width: 1.9rem;
-    height: 1.9rem;
-    padding: 0;
-    border: 2px solid #2b2410;
-    border-radius: 50%;
-    background: #fff;
-    font-family: "Patrick Hand", cursive;
-    font-size: 1rem;
-    color: #2b2410;
-    cursor: pointer;
-  }
-  .palette .pen:not(:empty) {
-    padding: 0 0.6rem;
-    border-radius: 1rem;
-  }
-  .palette .pen.active {
-    outline: 3px solid #b3541e;
-    outline-offset: 2px;
-  }
-
-  /* a short instruction while a tool is picked up */
-  .mode-hint {
-    position: absolute;
-    left: 50%;
-    bottom: 3.2rem;
-    transform: translateX(-50%) rotate(0.6deg);
-    z-index: 3;
-    margin: 0;
-    padding: 0.3rem 1.2rem;
-    background: #f8e57a;
-    box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.35);
-    font-family: "Patrick Hand", cursive;
-    font-size: 1.4rem;
-    color: #2b2410;
-    white-space: nowrap;
   }
 
   .drawing-mode canvas.draw-img {
     cursor: crosshair;
     touch-action: none; /* so dragging on a touch screen draws instead of scrolling */
   }
+
   .burn-mode .placed {
     cursor: pointer;
   }
+
   .burn-mode .placed .cassette {
     pointer-events: none; /* with the lighter in hand, a click lights the post instead of playing it */
   }
@@ -1510,6 +1210,7 @@
   .post.falling {
     animation: fall-off 2s cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
   }
+
   @keyframes fall-off {
     0% { translate: 0 0; rotate: 0deg; }
     12% { translate: 0 -10px; rotate: -5deg; }
@@ -1519,10 +1220,12 @@
   .placed.regrow {
     animation: regrow 0.7s ease-out;
   }
+
   @keyframes regrow {
     from { opacity: 0; filter: brightness(1.8); }
     to { opacity: 1; filter: none; }
   }
+
   /* shown when the board can't be opened */
   .load-error {
     position: absolute;
@@ -1546,129 +1249,20 @@
     z-index: 1;
     pointer-events: none;
   }
+
   .placed {
     position: absolute;
     width: 220px;
     transform-origin: center;
     pointer-events: auto;
   }
-
-  /* a popsicle stick: slides out from under the wooden frame on the left */
-  .pop-stick {
-    box-sizing: border-box;
-    width: 250px;
-    height: 54px;
-    margin: 0 0 0.6rem;
-    padding: 0 1.2rem 0 3rem; /* the left padding keeps the text clear of the frame */
-    display: flex;
-    align-items: center;
-    list-style: none;
-    border-radius: 0 27px 27px 0;
-    background: linear-gradient(180deg, #f3dcae, #e0b97a);
-    box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.35);
-    font-family: "Patrick Hand", cursive;
-    font-size: 2.1rem; /* the names: raise this to make the text even bigger */
-    color: #3a2a14;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    transform: translateX(-110%);
-    transition: transform 0.25s ease;
-    transition-delay: calc(var(--i, 0) * 60ms);
-  }
-  .people.open .pop-stick {
-    transform: translateX(0);
-  }
-  /* only the visible parts of the member list take clicks */
-  .people .stick-head,
-  .people.open .pop-stick {
-    pointer-events: auto;
-  }
-
-  /* the add stick uses slightly smaller text so "+ add username" fits */
-  .pop-stick.add {
-    font-size: 1.7rem;
-  }
-
-  /* the stick with the user icon on it is always out */
-  .people .stick-head {
-    width: 140px;
-    margin: 0;
-    padding: 0 0.35rem 0 0;
-    justify-content: flex-end;
-    border: none;
-    cursor: pointer;
-    transform: none;
-    transition-delay: 0s;
-  }
-  .stick-head svg {
-    width: 46px;
-    height: 46px;
-  }
-
-  /* the "add person" input */
-  .pop-stick input {
-    width: 100%;
-    min-width: 0;
-    background: transparent;
-    border: none;
-    outline: none;
-    font: inherit;
-    color: inherit;
-  }
-  .pop-stick input::placeholder {
-    color: rgba(58, 42, 20, 0.6);
-  }
-
-  #member-sticks {
-    margin: 0.6rem 0 0;
-    padding: 0;
-  }
 </style>
 
 <style>
   .board {
-    position: relative;
     box-sizing: border-box;
     height: 100vh;
     overflow: hidden;
-    background-color: #c68e56;
-    background-image:
-      radial-gradient(rgba(90, 55, 20, 0.35) 1px, transparent 1.5px),
-      radial-gradient(rgba(255, 220, 170, 0.3) 1px, transparent 1.5px);
-    background-size: 14px 14px, 23px 23px;
-    background-position: 0 0, 7px 9px;
-  }
-
-  /* wooden frame around the whole screen */
-  .board::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 5;
-    box-shadow:
-      inset 0 0 0 3px #3f2610,
-      inset 0 0 0 26px #7a4e2a,
-      inset 0 0 0 28px #3f2610,
-      inset 0 0 40px 28px rgba(0, 0, 0, 0.35);
-  }
-
-  /* a screw in each corner of the frame */
-  .board::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 6;
-    background-image:
-      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
-      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
-      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
-      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px);
-    background-size: 26px 26px;
-    background-repeat: no-repeat;
-    background-position: left top, right top, left bottom, right bottom;
   }
 
   /* title banner: a strip of paper pinned at the top center */
@@ -1681,6 +1275,7 @@
     filter: drop-shadow(3px 6px 6px rgba(0, 0, 0, 0.35));
     z-index: 3;
   }
+
   .banner::before {
     content: "";
     position: absolute;
@@ -1694,196 +1289,9 @@
     box-shadow: 1px 3px 4px rgba(0, 0, 0, 0.4);
     z-index: 2;
   }
+
+  /* the banner text: its look (paper, wood, chalkboard...) comes from styles/banners.css; only the size is set here */
   .banner-paper {
-    --fold: 26px;
-    position: relative;
-    margin: 0;
-    min-width: 280px;
-    padding: 0.7rem 2.4rem 0.9rem;
-    background: #fdfcf5;
-    clip-path: polygon(0 0, 100% 0, 100% 100%, var(--fold) 100%, 0 calc(100% - var(--fold)));
-    font-family: "Caveat Brush", cursive;
     font-size: 2.6rem;
-    font-weight: 400;
-    line-height: 1.2;
-    text-align: center;
-    color: #111;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .banner-paper::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    width: var(--fold);
-    height: var(--fold);
-    background: linear-gradient(45deg, transparent 50%, #d9d6c4 50%, #ffffff 100%);
-  }
-
-  /* members: sits at the left edge, under the frame */
-  .people {
-    position: absolute;
-    left: 0;
-    top: 3.4rem;
-    z-index: 4;
-    pointer-events: none; /* the invisible box around the hidden sticks must not block posts under it */
-  }
-
-  /* exit button, bottom left */
-  .exit {
-    position: absolute;
-    left: 3.4rem;
-    bottom: 3.2rem;
-    width: 62px;
-    height: 62px;
-    padding: 0;
-    background: none;
-    border: none;
-    cursor: pointer;
-    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.4));
-    transition: transform 0.15s;
-    z-index: 3;
-  }
-  .exit:hover {
-    transform: scale(1.08);
-  }
-
-  /* trash can, just right of the back button */
-  .trash {
-    position: absolute;
-    left: calc(3.4rem + 62px + 1.2rem);
-    bottom: 3.2rem;
-    width: 62px;
-    height: 62px;
-    padding: 0;
-    background: none;
-    border: none;
-    border-radius: 50%;
-    cursor: pointer;
-    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.4));
-    transition: transform 0.15s;
-    z-index: 3;
-  }
-  .trash:hover {
-    transform: scale(1.08);
-  }
-  .trash svg {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-  .trash.active {
-    box-shadow: 0 0 0 4px #f8e57a;
-  }
-  .trash-lid {
-    transform-box: view-box;
-    transform-origin: 19px 19px;
-    transition: transform 0.15s;
-  }
-  /* a post is hovering over it: the lid tips open and the can grows */
-  .trash.hot {
-    transform: scale(1.25);
-    box-shadow: 0 0 0 5px #ff8a7a;
-  }
-  .trash.hot .trash-lid {
-    transform: rotate(-32deg) translateY(-3px);
-  }
-  .trash.thrown {
-    animation: trash-bump 0.4s ease-out;
-  }
-  @keyframes trash-bump {
-    30% {
-      transform: scale(1.18) rotate(-6deg);
-    }
-    60% {
-      transform: scale(0.95) rotate(4deg);
-    }
-  }
-
-  /* the "are you sure?" box */
-  .confirm {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: grid;
-    place-items: center;
-    background: rgba(20, 12, 4, 0.5);
-  }
-  .confirm[hidden] {
-    display: none;
-  }
-  .confirm-card {
-    box-sizing: border-box;
-    width: min(420px, 90vw);
-    padding: 1.6rem 1.8rem 1.4rem;
-    background: #fdfcf5;
-    border: 3px solid #2b2410;
-    box-shadow: 4px 8px 16px rgba(0, 0, 0, 0.5);
-    transform: rotate(-0.8deg);
-    text-align: center;
-    font-family: "Patrick Hand", cursive;
-    color: #2b2410;
-  }
-  .confirm-text {
-    margin: 0 0 1.2rem;
-    font-family: "Caveat Brush", cursive;
-    font-size: 2rem;
-    line-height: 1.1;
-    overflow-wrap: anywhere;
-  }
-  .confirm-buttons {
-    display: flex;
-    justify-content: center;
-    gap: 1.2rem;
-  }
-  .confirm-buttons button {
-    padding: 0.4rem 1.3rem;
-    border: none;
-    background: #f8e57a;
-    box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.35);
-    font-family: "Patrick Hand", cursive;
-    font-size: 1.5rem;
-    color: #2b2410;
-    cursor: pointer;
-  }
-  .confirm-buttons button.danger {
-    background: #e8604c;
-    color: #fff;
-  }
-  .confirm-buttons button:hover,
-  .confirm-buttons button:focus-visible {
-    transform: scale(1.06);
-    outline: 3px solid #2b2410;
-  }
-
-  /* feature buttons, bottom right */
-  .tools {
-    position: absolute;
-    right: 3.4rem;
-    bottom: 3.2rem;
-    display: flex;
-    align-items: flex-end;
-    gap: 1.2rem;
-    z-index: 3;
-  }
-  .tool {
-    width: 62px;
-    height: 62px;
-    padding: 0;
-    background: none;
-    border: none;
-    cursor: pointer;
-    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.35));
-    transition: transform 0.15s;
-  }
-  .tool:hover {
-    transform: translateY(-5px) rotate(-3deg);
-  }
-  .exit svg,
-  .tool svg {
-    width: 100%;
-    height: 100%;
   }
 </style>

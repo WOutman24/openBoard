@@ -1,0 +1,83 @@
+/* Music: a cassette tape stuck straight to the board (no paper behind it) */
+.post-music .post-inner {
+  padding: 0;
+  background: none;
+  clip-path: none;
+}
+.post-music .post-inner::after {
+  display: none; /* no folded corner */
+}
+.cassette {
+  position: relative;
+  aspect-ratio: 1.55;
+  box-sizing: border-box;
+  background: #34343c;
+  border: 2px solid #1c1c21;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 3px #44444d;
+}
+.cassette.playable {
+  cursor: pointer;
+}
+.cassette-label {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 9%;
+  height: 48%;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: 0.2rem 0.4rem;
+  background: #f6efd8;
+  border-top: 7px solid #d9533b;
+  border-radius: 3px;
+  overflow: hidden;
+  text-align: center;
+}
+.cassette-title {
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.5rem;
+  line-height: 1.05;
+  color: #2b2410;
+  overflow-wrap: anywhere;
+}
+.cassette-title.small {
+  font-size: 1.25rem;
+}
+.cassette-title.tiny {
+  font-size: 1.02rem;
+}
+.cassette-window {
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  bottom: 9%;
+  height: 27%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6%;
+  background: #14141a;
+  border: 2px solid #6b6b78;
+  border-radius: 999px;
+}
+.reel {
+  width: 1.3rem;
+  height: 1.3rem;
+  box-sizing: border-box;
+  border: 2px solid #dedede;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #14141a 0 24%, transparent 26%),
+    conic-gradient(#dedede 0 12.5%, #6b6b78 0 25%, #dedede 0 37.5%, #6b6b78 0 50%, #dedede 0 62.5%, #6b6b78 0 75%, #dedede 0 87.5%, #6b6b78 0);
+}
+.cassette.playing .reel {
+  animation: reel-spin 1.2s linear infinite;
+}
+@keyframes reel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

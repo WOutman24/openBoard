@@ -1,0 +1,70 @@
+/* countdown: a calendar page with flip tiles */
+.post-countdown .post-inner {
+  padding: 0 0 1.7rem;
+}
+.cd-head {
+  padding: 1.15rem 0.8rem 0.4rem;
+  background: #d32f2f;
+  border-bottom: 3px solid #8e1b1b;
+  color: #fff;
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cd {
+  padding: 0.8rem 0.7rem 0;
+}
+.cd-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+}
+.cd-unit {
+  text-align: center;
+}
+.cd-n {
+  position: relative;
+  display: block;
+  padding: 0.1rem 0;
+  border-radius: 5px;
+  background: linear-gradient(#444 0 50%, #2c2c2c 50% 100%);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.9rem;
+  line-height: 1.25;
+}
+.cd-n::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.75);
+}
+.cd-l {
+  font-size: 0.85rem;
+}
+.cd-when {
+  margin: 0.55rem 0 0;
+  font-size: 1.05rem;
+  text-align: center;
+  opacity: 0.8;
+}
+.cd-done {
+  display: none;
+  padding: 0.6rem 0 0.2rem;
+  color: #d32f2f;
+  font-family: "Caveat Brush", cursive;
+  font-size: 2.3rem;
+  text-align: center;
+}
+.cd.done .cd-tiles {
+  display: none;
+}
+.cd.done .cd-done {
+  display: block;
+}

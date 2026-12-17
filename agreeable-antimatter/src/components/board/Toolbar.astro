@@ -1,0 +1,276 @@
+---
+// The tools, bottom right (move, draw, games, string, burn, new post), the pencil colors and the hint
+// strip shown while a tool is picked up. board.astro wires them up by id and adds .active to the tool in hand.
+// The pens are made by the script, and the game menu toggles, so those styles are global.
+---
+
+<p class="mode-hint" id="mode-hint" hidden></p>
+
+<!-- pencil colors, shown while the pencil is picked up -->
+<div class="palette" id="palette" hidden></div>
+
+<!-- feature buttons, left to right: move, draw, game, burn, post -->
+<div class="tools">
+  <button type="button" class="tool" id="move-btn" aria-label="Move posts" title="Move posts around">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="28" fill="#f3e3b0" stroke="#2b2410" stroke-width="2.5" />
+      <path d="M32 14v36M14 32h36" stroke="#2b2410" stroke-width="4" stroke-linecap="round" />
+      <path d="M26 20l6-7 6 7M26 44l6 7 6-7M20 26l-7 6 7 6M44 26l7 6-7 6" fill="none" stroke="#2b2410" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </button>
+
+  <button type="button" class="tool" id="draw-btn" aria-label="Draw" title="Draw on a paper">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <g transform="rotate(45 32 32)" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round">
+        <rect x="25" y="6" width="14" height="8" rx="2" fill="#f2a3a3" />
+        <rect x="25" y="14" width="14" height="30" fill="#ffd93b" />
+        <path d="M25 44h14l-7 14z" fill="#f3d9b1" />
+        <path d="M30 54l2 4 2-4z" fill="#2b2410" />
+      </g>
+    </svg>
+  </button>
+
+  <!-- the game widget: click it and every game pops up in a line above it -->
+  <div class="tool-wrap">
+    <div class="game-menu" id="game-menu" hidden>
+      <button type="button" class="game-opt" data-game="ttt" aria-label="Tic-tac-toe">
+        <span class="game-label">Tic-tac-toe</span>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+          <path d="M24 6v52M40 6v52M6 24h52M6 40h52" stroke="#111" stroke-width="3" />
+          <circle cx="15" cy="15" r="5" fill="none" stroke="#111" stroke-width="3" />
+          <path d="M27 27l10 10M37 27l-10 10" stroke="#111" stroke-width="3" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button type="button" class="game-opt" data-game="c4" aria-label="Connect Four">
+        <span class="game-label">Connect Four</span>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="6" y="8" width="52" height="48" rx="4" fill="#1e63c8" stroke="#12408a" stroke-width="3" />
+          <g stroke="#12408a" stroke-width="1.5">
+            <circle cx="17" cy="19" r="5.5" fill="#fdfcf5" /><circle cx="32" cy="19" r="5.5" fill="#fdfcf5" /><circle cx="47" cy="19" r="5.5" fill="#fdfcf5" />
+            <circle cx="17" cy="32" r="5.5" fill="#fdfcf5" /><circle cx="32" cy="32" r="5.5" fill="#d32f2f" /><circle cx="47" cy="32" r="5.5" fill="#fdfcf5" />
+            <circle cx="17" cy="45" r="5.5" fill="#d32f2f" /><circle cx="32" cy="45" r="5.5" fill="#ffd400" /><circle cx="47" cy="45" r="5.5" fill="#ffd400" />
+          </g>
+        </svg>
+      </button>
+      <button type="button" class="game-opt" data-game="hangman" aria-label="Hangman">
+        <span class="game-label">Hangman</span>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+          <path d="M14 52h22M20 52V12h22v8" fill="none" stroke="#111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="42" cy="26" r="5" fill="none" stroke="#d32f2f" stroke-width="3" />
+          <path d="M42 31v11M42 35l-6 5M42 35l6 5M42 42l-5 8M42 42l5 8" fill="none" stroke="#d32f2f" stroke-width="2.5" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button type="button" class="game-opt" data-game="sudoku" aria-label="Sudoku">
+        <span class="game-label">Sudoku</span>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+          <path d="M23.3 6v52M40.6 6v52M6 23.3h52M6 40.6h52" stroke="#111" stroke-width="2.5" />
+          <g font-family="Patrick Hand, cursive" font-size="13" font-weight="700" fill="#111" text-anchor="middle">
+            <text x="14.7" y="19">5</text><text x="49.3" y="19">3</text><text x="32" y="36.5">8</text><text x="14.7" y="53.5">2</text><text x="49.3" y="53.5">7</text>
+          </g>
+        </svg>
+      </button>
+      <button type="button" class="game-opt" data-game="dots" aria-label="Dots and boxes">
+        <span class="game-label">Dots and boxes</span>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="6" y="6" width="52" height="52" rx="3" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+          <rect x="14" y="14" width="18" height="18" fill="#d32f2f" opacity="0.35" />
+          <path d="M14 14h18v18H14zM32 32h18" fill="none" stroke="#d32f2f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+          <g fill="#111">
+            <circle cx="14" cy="14" r="3.5" /><circle cx="32" cy="14" r="3.5" /><circle cx="50" cy="14" r="3.5" />
+            <circle cx="14" cy="32" r="3.5" /><circle cx="32" cy="32" r="3.5" /><circle cx="50" cy="32" r="3.5" />
+            <circle cx="14" cy="50" r="3.5" /><circle cx="32" cy="50" r="3.5" /><circle cx="50" cy="50" r="3.5" />
+          </g>
+        </svg>
+      </button>
+    </div>
+    <button type="button" class="tool" id="game-btn" aria-label="Games" title="Games" aria-expanded="false">
+      <!-- a die, so the widget doesn't look like any one game -->
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <g transform="rotate(-10 32 32)">
+          <rect x="8" y="8" width="48" height="48" rx="9" fill="#fdfcf5" stroke="#111" stroke-width="3" />
+          <g fill="#111">
+            <circle cx="21" cy="21" r="4.2" /><circle cx="43" cy="21" r="4.2" />
+            <circle cx="32" cy="32" r="4.2" />
+            <circle cx="21" cy="43" r="4.2" /><circle cx="43" cy="43" r="4.2" />
+          </g>
+        </g>
+      </svg>
+    </button>
+  </div>
+
+  <button type="button" class="tool" id="string-btn" aria-label="String" title="Tie a string between two posts">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M12 46C20 20 44 20 52 46" fill="none" stroke="#c62828" stroke-width="3.5" stroke-linecap="round" />
+      <circle cx="12" cy="46" r="8" fill="#e53935" stroke="#2b2410" stroke-width="2.5" />
+      <circle cx="9.5" cy="43.5" r="2.2" fill="#ffb3ad" />
+      <circle cx="52" cy="46" r="8" fill="#e53935" stroke="#2b2410" stroke-width="2.5" />
+      <circle cx="49.5" cy="43.5" r="2.2" fill="#ffb3ad" />
+    </svg>
+  </button>
+
+  <button type="button" class="tool" id="burn-btn" aria-label="Burn a post" title="Burn a post">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M32 3c5 6 8 10 3 16-2 1.5-4 1.5-6 0-4-5-1-10 3-16z" fill="#f28a2e" stroke="#2b2410" stroke-width="2" stroke-linejoin="round" />
+      <rect x="22" y="22" width="20" height="10" rx="2" fill="#aeb3b8" stroke="#2b2410" stroke-width="2.5" />
+      <rect x="20" y="32" width="24" height="26" rx="4" fill="#6d7378" stroke="#2b2410" stroke-width="2.5" />
+    </svg>
+  </button>
+
+  <button type="button" class="tool" id="post-btn" aria-label="New post" title="New post">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M8 8h48v36L44 56H8z" fill="#f3e3b0" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round" />
+      <path d="M44 56V44h12" fill="#e2cc90" stroke="#2b2410" stroke-width="2.5" stroke-linejoin="round" />
+      <path d="M26 20v18M17 29h18" stroke="#2b2410" stroke-width="3" stroke-linecap="round" />
+    </svg>
+  </button>
+</div>
+
+<style is:global>
+  /* the game widget and the line of games that pops up above it */
+  .tool-wrap {
+    position: relative;
+  }
+
+  .game-menu {
+    position: absolute;
+    bottom: calc(100% + 0.9rem);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column-reverse; /* the first game sits right above the widget */
+    align-items: center;
+    gap: 0.9rem;
+  }
+
+  .game-opt {
+    position: relative;
+    width: 62px;
+    height: 62px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.35));
+    transition: transform 0.15s;
+  }
+
+  .game-opt:hover {
+    transform: scale(1.1) rotate(-3deg);
+  }
+
+  .game-opt svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .game-label {
+    position: absolute;
+    right: calc(100% + 0.7rem);
+    top: 50%;
+    transform: translateY(-50%) rotate(-1deg);
+    padding: 0.15rem 0.8rem;
+    background: #f8e57a;
+    box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.35);
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.3rem;
+    color: #2b2410;
+    white-space: nowrap;
+  }
+
+  /* the tool that is currently picked up lifts off the board */
+  .tool.active {
+    transform: translateY(-10px) rotate(-8deg);
+    filter: drop-shadow(0 0 8px #fff3a0) drop-shadow(2px 6px 4px rgba(0, 0, 0, 0.4));
+  }
+
+  /* pencil colors: a strip of paper above the tool buttons */
+  .palette {
+    position: absolute;
+    right: 3.4rem;
+    bottom: calc(3.2rem + 62px + 1.6rem);
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.9rem;
+    background: #fdfcf5;
+    box-shadow: 2px 4px 8px rgba(0, 0, 0, 0.4);
+    transform: rotate(-1deg);
+  }
+
+  .palette .pen {
+    min-width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    border: 2px solid #2b2410;
+    border-radius: 50%;
+    background: #fff;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1rem;
+    color: #2b2410;
+    cursor: pointer;
+  }
+
+  .palette .pen:not(:empty) {
+    padding: 0 0.6rem;
+    border-radius: 1rem;
+  }
+
+  .palette .pen.active {
+    outline: 3px solid #b3541e;
+    outline-offset: 2px;
+  }
+
+  /* a short instruction while a tool is picked up */
+  .mode-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 3.2rem;
+    transform: translateX(-50%) rotate(0.6deg);
+    z-index: 3;
+    margin: 0;
+    padding: 0.3rem 1.2rem;
+    background: #f8e57a;
+    box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.35);
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.4rem;
+    color: #2b2410;
+    white-space: nowrap;
+  }
+</style>
+
+<style>
+  /* feature buttons, bottom right */
+  .tools {
+    position: absolute;
+    right: 3.4rem;
+    bottom: 3.2rem;
+    display: flex;
+    align-items: flex-end;
+    gap: 1.2rem;
+    z-index: 3;
+  }
+
+  .tool {
+    width: 62px;
+    height: 62px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.35));
+    transition: transform 0.15s;
+  }
+
+  .tool:hover {
+    transform: translateY(-5px) rotate(-3deg);
+  }
+
+  .tool svg {
+    width: 100%;
+    height: 100%;
+  }
+</style>

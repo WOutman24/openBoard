@@ -1,0 +1,55 @@
+/* hangman */
+.hm-gallows {
+  display: block;
+  width: 62%;
+  margin: 0 auto;
+}
+.hm-word {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+  margin: 0.3rem 0 0.6rem;
+}
+.hm-letter {
+  width: 1.25rem;
+  height: 1.6rem;
+  border-bottom: 2px solid #2b2410;
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.5rem;
+  line-height: 1.5rem;
+  text-align: center;
+}
+.hm-letter.missed {
+  color: #d32f2f;
+}
+.hm-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+.hm-key {
+  width: 1.5rem;
+  height: 1.7rem;
+  padding: 0;
+  background: #f8e57a;
+  border: none;
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.35);
+  font-family: "Patrick Hand", cursive;
+  font-size: 1.1rem;
+  color: #2b2410;
+  cursor: pointer;
+}
+.hm-key.used {
+  cursor: default;
+  box-shadow: none;
+}
+.hm-key.hit {
+  background: #b8e0a0;
+}
+.hm-key.miss {
+  background: #eee;
+  color: #aaa;
+  text-decoration: line-through;
+}

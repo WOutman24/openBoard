@@ -1,6 +1,6 @@
 import { ANSWER_COUNT, tierByKey, totalPoints } from "./krillion.js";
 import { isValidMusic } from "./music.js";
-import { cleanTheme } from "./themes.js";
+import { cleanTheme, cleanBanner } from "./themes.js";
 import { generate, isDifficulty } from "./sudoku.js";
 import {
   collection,
@@ -35,7 +35,7 @@ export async function findUserByUsername(username) {
   return { uid: d.id, ...d.data() };
 }
 
-export async function createBoard(name, memberUids = [], theme = "wood") {
+export async function createBoard(name, memberUids = [], theme = "wood", banner = "paper") {
   if (!auth.currentUser) throw new Error("You must be logged in to create a board.");
   if (!name.trim()) throw new Error("A board needs a title.");
 
@@ -45,6 +45,7 @@ export async function createBoard(name, memberUids = [], theme = "wood") {
     ownerId: uid,
     members: [...new Set([uid, ...memberUids])],
     theme: cleanTheme(theme),
+    banner: cleanBanner(banner),
     createdAt: serverTimestamp(),
   });
   return ref.id;
@@ -52,7 +53,7 @@ export async function createBoard(name, memberUids = [], theme = "wood") {
 
 // Owner only: change a board's title, frame theme and member list in one go.
 // memberUids is everyone EXCEPT the owner; the owner always stays on the board.
-export async function updateBoard(boardId, { name, theme, memberUids }) {
+export async function updateBoard(boardId, { name, theme, banner, memberUids }) {
   if (!auth.currentUser) throw new Error("You must be logged in.");
   if (!name.trim()) throw new Error("A board needs a title.");
 
@@ -60,6 +61,7 @@ export async function updateBoard(boardId, { name, theme, memberUids }) {
   await updateDoc(doc(db, "boards", boardId), {
     name: name.trim(),
     theme: cleanTheme(theme),
+    banner: cleanBanner(banner),
     members: [...new Set([uid, ...memberUids])],
   });
 }

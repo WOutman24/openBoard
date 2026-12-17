@@ -1,0 +1,107 @@
+/* Note, to-do list, photo and draw paper (see SimplePosts.jsx). */
+
+/* note: sticky-note yellow, always a fixed square. Long text scrolls inside it. */
+.post-note .post-inner {
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 1;
+  background: #f8e57a;
+}
+.post-note .post-title {
+  flex: none;
+}
+.post-note .post-body {
+  flex: 1;
+  min-height: 0; /* lets the text area shrink and scroll instead of stretching the note */
+  max-height: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(43, 36, 16, 0.35) transparent;
+}
+
+/* list: blue lines and round bullets */
+.post-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.post-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid #5b8fd6;
+  font-size: 1.15rem;
+}
+.post-list .box {
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid #2b2410;
+  border-radius: 50%;
+}
+.post-list .item-text {
+  overflow-wrap: anywhere;
+}
+/* ticked-off items */
+.post-list li {
+  cursor: pointer;
+}
+.post-list li.done .box {
+  background: #2b2410;
+}
+.post-list li.done .item-text {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+/* photo: a polaroid, with room for a title underneath */
+.post-photo .post-inner {
+  padding: 0.85rem 0.85rem 0;
+  background: var(--paper-grain), linear-gradient(180deg, #fdfdfb, #f1f0ea);
+  clip-path: none; /* polaroids have no folded corner */
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.post-photo .post-inner::after {
+  display: none;
+}
+.post-photo img,
+.post-photo .empty {
+  display: block;
+  width: 100%;
+  aspect-ratio: 11 / 10; /* the photo window; pictures are cropped to fit it */
+  object-fit: cover;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  background: #111;
+}
+.post-photo .empty {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 30% 25%, #2a2a2a, #0b0b0b);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 1.15rem;
+}
+/* draw paper: a white sheet with a drawing on it */
+.post-draw .draw-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  box-sizing: border-box;
+  border: 2px solid #2b2410;
+  background: #fff;
+  object-fit: contain;
+}
+
+.post-caption {
+  min-height: 3.6rem; /* the thick bottom edge */
+  margin: 0;
+  padding: 0.4rem 0.2rem;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.3rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}

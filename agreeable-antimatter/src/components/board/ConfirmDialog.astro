@@ -1,0 +1,78 @@
+---
+// The "are you sure?" box, shown before a post is thrown away (see askConfirm in board.astro).
+---
+
+<div class="confirm" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-text">
+  <div class="confirm-card">
+    <p class="confirm-text" id="confirm-text"></p>
+    <div class="confirm-buttons">
+      <button type="button" id="confirm-no">Keep it</button>
+      <button type="button" id="confirm-yes" class="danger">Throw Away</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* the "are you sure?" box */
+  .confirm {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    background: rgba(20, 12, 4, 0.5);
+  }
+
+  .confirm[hidden] {
+    display: none;
+  }
+
+  .confirm-card {
+    box-sizing: border-box;
+    width: min(420px, 90vw);
+    padding: 1.6rem 1.8rem 1.4rem;
+    background: #fdfcf5;
+    border: 3px solid #2b2410;
+    box-shadow: 4px 8px 16px rgba(0, 0, 0, 0.5);
+    transform: rotate(-0.8deg);
+    text-align: center;
+    font-family: "Patrick Hand", cursive;
+    color: #2b2410;
+  }
+
+  .confirm-text {
+    margin: 0 0 1.2rem;
+    font-family: "Caveat Brush", cursive;
+    font-size: 2rem;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+
+  .confirm-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 1.2rem;
+  }
+
+  .confirm-buttons button {
+    padding: 0.4rem 1.3rem;
+    border: none;
+    background: #f8e57a;
+    box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.35);
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.5rem;
+    color: #2b2410;
+    cursor: pointer;
+  }
+
+  .confirm-buttons button.danger {
+    background: #e8604c;
+    color: #fff;
+  }
+
+  .confirm-buttons button:hover,
+  .confirm-buttons button:focus-visible {
+    transform: scale(1.06);
+    outline: 3px solid #2b2410;
+  }
+</style>

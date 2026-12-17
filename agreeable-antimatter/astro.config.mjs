@@ -1,10 +1,16 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 
+import react from '@astrojs/react';
+
 // https://astro.build/config
 export default defineConfig({
-  devToolbar: { enabled: false }, // hides Astro's little toolbar at the bottom of the page in dev mode
+  // hides Astro's little toolbar at the bottom of the page in dev mode
+  devToolbar: { enabled: false },
+
   redirects: {
     '/': '/login',
   },
+
+  integrations: [react()],
 });

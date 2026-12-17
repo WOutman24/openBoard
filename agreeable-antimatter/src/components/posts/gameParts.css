@@ -1,0 +1,29 @@
+/* Shared by every game and puzzle post: the centered title, the status line and the Play again button. */
+
+/* game cards: the title sits centered at the top */
+.post-ttt .post-title,
+.post-dots .post-title,
+.post-c4 .post-title,
+.post-hangman .post-title,
+.post-sudoku .post-title {
+  text-align: center;
+}
+
+.game-status {
+  margin: 0.6rem 0 0;
+  text-align: center;
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+.game-reset {
+  display: block;
+  margin: 0.5rem auto 0;
+  padding: 0.2rem 1rem;
+  background: #f8e57a;
+  border: none;
+  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.35);
+  font-family: "Patrick Hand", cursive;
+  font-size: 1.15rem;
+  color: #2b2410;
+  cursor: pointer;
+}
