@@ -1,3 +1,5 @@
+import { ANSWER_COUNT, tierByKey, totalPoints } from "./krillion.js";
+import { isValidMusic } from "./music.js";
 import {
   collection,
   addDoc,
@@ -13,6 +15,7 @@ import {
   orderBy,
   onSnapshot,
   runTransaction,
+  deleteDoc,
 } from "firebase/firestore";
 import { auth, db } from "./firebase.js";
 
@@ -78,13 +81,18 @@ export const POST_LIMITS = {
   body: 1000,
   item: 20,
   maxItems: 8,
+  question: 60, // a poll's question can be longer than other titles
+  song: 40, // a cassette label (filled in automatically from the song)
+  maxOptions: 5, // most choices a poll can have
   imageChars: 700000, // keeps a photo well under Firestore's 1MB document limit
+  defaultHours: 24, // how long a post stays on the board
+  maxHours: 120, // 5 days: the longest a post can stay
 };
 
 const clamp01 = (n) => Math.min(1, Math.max(0, Number(n) || 0));
 
 // The post types that are games. The board's game widget offers one button per entry.
-export const GAME_TYPES = ["ttt", "dots"];
+export const GAME_TYPES = ["ttt", "dots", "c4"];
 
 // The starting state of a game post.
 //   turn: "X" or "O". winner: "", "X", "O" or "draw".
@@ -93,26 +101,33 @@ export const GAME_TYPES = ["ttt", "dots"];
 // Dots and boxes (4x4 dots, 3x3 boxes): edges has 24 entries, each "" or who drew it:
 //   0-11 are the horizontal lines (4 rows of 3), 12-23 the vertical lines (3 rows of 4).
 //   boxes has 9 entries: who closed each box.
+const C4_COLS = 7;
+const C4_ROWS = 6;
 function newGameFields(type) {
   const seats = { turn: "X", winner: "", playerX: "", playerO: "", nameX: "", nameO: "" };
   if (type === "dots") return { ...seats, edges: Array(24).fill(""), boxes: Array(9).fill("") };
+  if (type === "c4") return { ...seats, cells: Array(C4_COLS * C4_ROWS).fill("") }; // Connect Four: 7 columns x 6 rows
   return { ...seats, cells: Array(9).fill("") };
 }
 
 // Saves a post on a board. x and y are the post's center, as a fraction (0 to 1) of the board.
 export async function createPost(boardId, post) {
   if (!auth.currentUser) throw new Error("You must be logged in.");
-  if (!["note", "list", "photo", "draw", ...GAME_TYPES].includes(post.type)) throw new Error("Unknown post type.");
+  if (!["note", "list", "photo", "draw", "krillion", "poll", "music", ...GAME_TYPES].includes(post.type)) throw new Error("Unknown post type.");
 
   const clean = {
     type: post.type,
-    title: String(post.title || "").trim().slice(0, POST_LIMITS.title),
+    title: String(post.title || "").trim().slice(0, post.type === "poll" ? POST_LIMITS.question : post.type === "music" ? POST_LIMITS.song : POST_LIMITS.title),
     x: clamp01(post.x),
     y: clamp01(post.y),
     tilt: Number(post.tilt) || 0,
     authorId: auth.currentUser.uid,
     createdAt: serverTimestamp(),
     z: Math.floor(Date.now() / 1000), // stacking order: a higher number sits on top (new posts go on top)
+    // how long it stays on the board, in hours. Games are always 24; other posts can ask for up to 5 days.
+    lifespanHours: GAME_TYPES.includes(post.type)
+      ? POST_LIMITS.defaultHours
+      : Math.min(POST_LIMITS.maxHours, Math.max(1, Math.round(Number(post.lifespanHours)) || POST_LIMITS.defaultHours)),
   };
 
   if (post.type === "note") {
@@ -128,6 +143,38 @@ export async function createPost(boardId, post) {
   } else if (GAME_TYPES.includes(post.type)) {
     clean.title = "";
     Object.assign(clean, newGameFields(post.type));
+  } else if (post.type === "music") {
+    // a cassette: the song is kept only as a site + short id (see lib/music.js); the player is built from those
+    if (!isValidMusic(post.music)) throw new Error("Paste a YouTube or Spotify link first.");
+    clean.music = { provider: post.music.provider, kind: post.music.kind, id: post.music.id };
+    clean.title = clean.title || "Untitled tape";
+    const me = await getDoc(doc(db, "users", auth.currentUser.uid));
+    clean.authorName = me.exists() ? String(me.data().displayName || "").slice(0, 40) : "";
+  } else if (post.type === "poll") {
+    // a question (the title) and 2 to 5 choices. votes maps each voter's id to the number of the choice they picked.
+    clean.options = (post.items || [])
+      .map((t) => String(t).trim().slice(0, POST_LIMITS.item))
+      .filter(Boolean)
+      .slice(0, POST_LIMITS.maxOptions);
+    if (!clean.title) throw new Error("A poll needs a question.");
+    if (clean.options.length < 2) throw new Error("A poll needs at least two choices.");
+    clean.votes = {};
+  } else if (post.type === "krillion") {
+    // a Krillion result: which day, the 7 answers' rarity tiers, the score, and (optionally) the % of players beaten
+    const tiers = Array.isArray(post.tiers) ? post.tiers.filter((k) => tierByKey(k)) : [];
+    const day = Math.round(Number(post.day));
+    if (tiers.length !== ANSWER_COUNT || !(day > 0)) throw new Error("Paste your Krillion results first.");
+    // the top line of the post is the poster's display name
+    const me = await getDoc(doc(db, "users", auth.currentUser.uid));
+    clean.authorName = me.exists() ? String(me.data().displayName || "").slice(0, 40) : "";
+    clean.title = clean.authorName;
+    clean.day = day;
+    clean.tiers = tiers;
+    clean.score = totalPoints(tiers);
+    const beaten = Number(post.beaten);
+    if (post.beaten !== null && post.beaten !== "" && post.beaten !== undefined && beaten >= 0 && beaten <= 100) {
+      clean.beaten = Math.round(beaten * 10) / 10;
+    }
   } else if (post.type === "photo" || post.type === "draw") {
     // a photo and a drawing are both stored as a small picture inside the post
     if (!String(post.image || "").startsWith("data:image/")) {
@@ -227,6 +274,82 @@ export async function playMove(boardId, postId, cell, displayName) {
   });
 }
 
+// Connect Four: cells has 42 entries, row by row from the top (row 0 is the top row), each "", "X" or "O".
+// "X" or "O" if someone has four in a row, "draw" if the board is full, otherwise ""
+function c4Winner(cells) {
+  const at = (r, c) => (r >= 0 && r < C4_ROWS && c >= 0 && c < C4_COLS ? cells[r * C4_COLS + c] : "");
+  for (let r = 0; r < C4_ROWS; r++) {
+    for (let c = 0; c < C4_COLS; c++) {
+      const mark = at(r, c);
+      if (!mark) continue;
+      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+        if ([1, 2, 3].every((k) => at(r + dr * k, c + dc * k) === mark)) return mark;
+      }
+    }
+  }
+  return cells.every(Boolean) ? "draw" : "";
+}
+
+// Drops a disc into a column of a Connect Four post as the logged-in user. Same seats and answers as
+// playMove, plus "full" when that column has no room left.
+export async function playColumn(boardId, postId, col, displayName) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+  if (!Number.isInteger(col) || col < 0 || col >= C4_COLS) throw new Error("Bad column.");
+  const uid = auth.currentUser.uid;
+  const ref = postRef(boardId, postId);
+
+  return await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return "missing";
+    const game = snap.data();
+    if (game.type !== "c4") return "missing";
+    if (game.winner) return "over";
+
+    // the disc falls to the lowest empty spot in the column
+    let row = -1;
+    for (let r = C4_ROWS - 1; r >= 0; r--) {
+      if (!game.cells[r * C4_COLS + col]) {
+        row = r;
+        break;
+      }
+    }
+    if (row < 0) return "full";
+
+    const changes = {};
+    const mark = seatFor(game, uid, displayName, changes);
+    if (!mark) return "watching";
+    if (game.turn !== mark) return "wait";
+
+    const cells = [...game.cells];
+    cells[row * C4_COLS + col] = mark;
+    changes.cells = cells;
+    changes.winner = c4Winner(cells);
+    changes.turn = mark === "X" ? "O" : "X";
+    tx.update(ref, changes);
+    return "moved";
+  });
+}
+
+// Casts the logged-in user's vote on a poll. One vote per person, and it can't be changed.
+// It runs as a transaction so two quick clicks can't count twice.
+// Returns "voted", "already" (you voted before), "missing" or "bad".
+export async function votePoll(boardId, postId, optionIndex) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+  const uid = auth.currentUser.uid;
+  const ref = postRef(boardId, postId);
+
+  return await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return "missing";
+    const poll = snap.data();
+    if (poll.type !== "poll") return "missing";
+    if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= (poll.options || []).length) return "bad";
+    if (poll.votes && poll.votes[uid] !== undefined) return "already";
+    tx.update(ref, { ["votes." + uid]: optionIndex }); // changes just this one entry of the votes map
+    return "voted";
+  });
+}
+
 // The four lines around a dots-and-boxes box (box 0-8, left to right, top to bottom)
 function boxEdges(box) {
   const r = Math.floor(box / 3);
@@ -289,8 +412,8 @@ export async function playEdge(boardId, postId, edge, displayName) {
 // Clears a game for another round (the same two players keep their seats).
 export async function resetGame(boardId, postId, type) {
   if (!auth.currentUser) throw new Error("You must be logged in.");
-  const { cells, edges, boxes } = newGameFields(type);
-  const board = type === "dots" ? { edges, boxes } : { cells };
+  const fresh = newGameFields(type);
+  const board = type === "dots" ? { edges: fresh.edges, boxes: fresh.boxes } : { cells: fresh.cells };
   await updateDoc(postRef(boardId, postId), { ...board, turn: "X", winner: "" });
 }
 
@@ -313,6 +436,20 @@ export async function burnPost(boardId, postId, x, y) {
     burnX: clamp01(x),
     burnY: clamp01(y),
   });
+}
+
+// Deletes a post. The author can always do it; any member can once the post has outlived its
+// lifespan (the Firestore rules check that).
+export async function deletePost(boardId, postId) {
+  if (!auth.currentUser) throw new Error("You must be logged in.");
+  await deleteDoc(postRef(boardId, postId));
+}
+
+// How far through its life a post is: 0 when brand new, 1 when it is time to go.
+// null for old posts that were made before lifespans existed (those never expire).
+export function lifeProgress(post, now = Date.now()) {
+  if (!post.lifespanHours || !post.createdAt || typeof post.createdAt.toMillis !== "function") return null;
+  return (now - post.createdAt.toMillis()) / (post.lifespanHours * 3600 * 1000);
 }
 
 // Watches a board's posts live. onChange is called with a list of changes:

@@ -1,3 +1,8 @@
+/* A faint paper grain (fine speckles plus soft blotches) laid over the plain white paper */
+:root {
+  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.42  0 0 0 0 0.35  0 0 0 0 0.22  1.7 0 0 0 -0.62'/%3E%3C/filter%3E%3Cfilter id='b' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.018' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.55  0 0 0 0 0.45  0 0 0 0 0.25  1.2 0 0 0 -0.52'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url%28%23a%29' opacity='0.3'/%3E%3Crect width='220' height='220' filter='url%28%23b%29' opacity='0.28'/%3E%3C/svg%3E");
+}
+
 /* How posts look. Shared by the create-post page, the board page, and the post components. */
 .post {
   position: relative;
@@ -5,7 +10,7 @@
   box-sizing: border-box;
   font-family: "Patrick Hand", cursive;
   color: #2b2410;
-  transform: rotate(var(--tilt, 0deg));
+  transform: rotate(var(--tilt, 0deg)) scale(var(--shrink, 1)); /* --shrink is set as a post ages */
   filter: drop-shadow(3px 5px 5px rgba(0, 0, 0, 0.35));
 }
 
@@ -29,7 +34,7 @@
   position: relative;
   box-sizing: border-box;
   padding: 1.3rem 1rem 1.8rem;
-  background: #fdfcf5;
+  background: var(--paper-grain), #fdfcf5;
   clip-path: polygon(0 0, 100% 0, 100% 100%, var(--fold) 100%, 0 calc(100% - var(--fold)));
 }
 
@@ -65,9 +70,22 @@
   overflow-wrap: anywhere;
 }
 
-/* note: sticky-note yellow */
+/* note: sticky-note yellow, always a fixed square. Long text scrolls inside it. */
 .post-note .post-inner {
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 1;
   background: #f8e57a;
+}
+.post-note .post-title {
+  flex: none;
+}
+.post-note .post-body {
+  flex: 1;
+  min-height: 0; /* lets the text area shrink and scroll instead of stretching the note */
+  max-height: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(43, 36, 16, 0.35) transparent;
 }
 
 /* list: blue lines and round bullets */
@@ -117,7 +135,7 @@
 .post-ttt .cell {
   aspect-ratio: 1;
   padding: 0;
-  background: #fdfcf5;
+  background: var(--paper-grain), #fdfcf5;
   border: none;
   font-family: "Caveat Brush", cursive;
   font-size: 2.6rem;
@@ -126,7 +144,7 @@
   cursor: pointer;
 }
 .post-ttt .cell:hover:empty {
-  background: #f3edd0;
+  background: var(--paper-grain), #f3edd0;
 }
 .post-ttt .cell.x {
   color: #d32f2f;
@@ -156,7 +174,7 @@
 /* photo: a polaroid, with room for a title underneath */
 .post-photo .post-inner {
   padding: 0.85rem 0.85rem 0;
-  background: linear-gradient(180deg, #fdfdfb, #f1f0ea);
+  background: var(--paper-grain), linear-gradient(180deg, #fdfdfb, #f1f0ea);
   clip-path: none; /* polaroids have no folded corner */
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
@@ -221,4 +239,222 @@
   margin: 0.2rem 0 0;
   text-align: center;
   font-size: 1.05rem;
+}
+
+/* Krillion dive log */
+.post-krillion .post-inner {
+  text-align: center;
+}
+.krill-score {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+}
+.krill-num {
+  font-family: "Caveat Brush", cursive;
+  font-size: 3rem;
+  line-height: 1;
+  color: #1d5f9e;
+}
+.krill-pts {
+  font-size: 1.1rem;
+}
+.dive-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid #12324f;
+  border-radius: 4px;
+}
+.krill-beat {
+  margin: 0.6rem 0 0;
+  font-size: 1.25rem;
+  color: #1d5f9e;
+}
+
+/* Connect Four: a blue board of 7 columns; each column is one big button */
+.c4-board {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: #1e63c8;
+  border: 2px solid #12408a;
+  border-radius: 6px;
+}
+.c4-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.c4-col:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.c4-slot {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fdfcf5;
+  box-shadow: inset 1px 2px 3px rgba(0, 0, 0, 0.45);
+}
+.c4-slot.x {
+  background: #d32f2f;
+}
+.c4-slot.o {
+  background: #ffd400;
+}
+
+/* game cards: the title sits centered at the top */
+.post-ttt .post-title,
+.post-dots .post-title,
+.post-c4 .post-title {
+  text-align: center;
+}
+
+/* Poll: each choice is a row; the votes are star stickers piled along it */
+.post-poll .post-title {
+  text-align: center;
+}
+.poll-opt {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.35rem;
+  padding: 0.15rem 0.2rem 0.25rem;
+  background: none;
+  border: none;
+  border-bottom: 1px dashed rgba(43, 36, 16, 0.35);
+  font-family: "Patrick Hand", cursive;
+  font-size: 1.1rem;
+  color: #2b2410;
+  text-align: left;
+  cursor: pointer;
+}
+.poll-opt:hover {
+  background: rgba(243, 237, 208, 0.7);
+}
+.poll-opt.mine .poll-label {
+  font-weight: bold;
+}
+.poll-label {
+  display: block;
+}
+.poll-line {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 26px;
+}
+.poll-pile {
+  position: relative;
+  flex: 1;
+  height: 24px;
+}
+.poll-star {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(1px 1px 1px rgba(0, 0, 0, 0.3));
+}
+.poll-count {
+  min-width: 1.4rem;
+  text-align: right;
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.3rem;
+}
+.poll-total {
+  margin: 0.4rem 0 0;
+  text-align: center;
+  font-size: 1rem;
+  color: rgba(43, 36, 16, 0.65);
+}
+
+/* Music: a cassette tape stuck straight to the board (no paper behind it) */
+.post-music .post-inner {
+  padding: 0;
+  background: none;
+  clip-path: none;
+}
+.post-music .post-inner::after {
+  display: none; /* no folded corner */
+}
+.cassette {
+  position: relative;
+  aspect-ratio: 1.55;
+  box-sizing: border-box;
+  background: #34343c;
+  border: 2px solid #1c1c21;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 3px #44444d;
+}
+.cassette.playable {
+  cursor: pointer;
+}
+.cassette-label {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 9%;
+  height: 48%;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: 0.2rem 0.4rem;
+  background: #f6efd8;
+  border-top: 7px solid #d9533b;
+  border-radius: 3px;
+  overflow: hidden;
+  text-align: center;
+}
+.cassette-title {
+  font-family: "Caveat Brush", cursive;
+  font-size: 1.5rem;
+  line-height: 1.05;
+  color: #2b2410;
+  overflow-wrap: anywhere;
+}
+.cassette-title.small {
+  font-size: 1.25rem;
+}
+.cassette-title.tiny {
+  font-size: 1.02rem;
+}
+.cassette-window {
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  bottom: 9%;
+  height: 27%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6%;
+  background: #14141a;
+  border: 2px solid #6b6b78;
+  border-radius: 999px;
+}
+.reel {
+  width: 1.3rem;
+  height: 1.3rem;
+  box-sizing: border-box;
+  border: 2px solid #dedede;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #14141a 0 24%, transparent 26%),
+    conic-gradient(#dedede 0 12.5%, #6b6b78 0 25%, #dedede 0 37.5%, #6b6b78 0 50%, #dedede 0 62.5%, #6b6b78 0 75%, #dedede 0 87.5%, #6b6b78 0);
+}
+.cassette.playing .reel {
+  animation: reel-spin 1.2s linear infinite;
+}
+@keyframes reel-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

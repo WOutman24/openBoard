@@ -1,3 +1,12 @@
+import { toggleMusic, isPlaying } from "./musicPlayer.js";
+import { TIERS, tierByKey, ANSWER_COUNT, totalPoints } from "./krillion.js";
+
+// who is looking at the board (so a poll can show which choice is yours)
+let viewerId = "";
+export function setViewer(uid) {
+  viewerId = uid || "";
+}
+
 // Builds the HTML element for one post. Used by the create-post page and the board page.
 // showPlaceholders = true fills empty fields with example text (for previews).
 
@@ -12,6 +21,7 @@ function el(tag, className, text) {
 const SEAT_LABELS = {
   ttt: { X: "X", O: "O" },
   dots: { X: "Red", O: "Blue" },
+  c4: { X: "Red", O: "Yellow" },
 };
 
 // The line of text under a game: whose turn it is, or who won
@@ -97,6 +107,104 @@ function dotsScore(post) {
   return (post.nameX || label.X) + " " + xs + " - " + os + " " + (post.nameO || label.O);
 }
 
+
+// Krillion: a "dive log" chart. Each answer is a line hanging down from the surface; the rarer the answer, the deeper it goes.
+const SAMPLE_TIERS = ["schooler", "rare", "plankton", "deepcut", "schooler", "star", "rare"];
+function diveChart(tierKeys) {
+  const W = 196, H = 112, TOP = 6, DEEP = 92;
+  const chart = svg("svg", { viewBox: "0 0 " + W + " " + H, class: "dive-chart" });
+  // the water gets darker with depth (four bands)
+  ["#d8f2fb", "#a9dcf0", "#6fb7e0", "#3b86c4"].forEach((fill, i) => {
+    chart.appendChild(svg("rect", { x: 0, y: TOP + (i * (H - TOP)) / 4, width: W, height: (H - TOP) / 4 + 0.5, fill }));
+  });
+  chart.appendChild(svg("rect", { x: 0, y: TOP - 2, width: W, height: 3, fill: "#fdfcf5" })); // surface
+  tierKeys.forEach((key, i) => {
+    const tier = tierByKey(key) || TIERS[0];
+    const x = 14 + i * 28;
+    const length = Math.max(2, (tier.points / 100) * DEEP);
+    chart.appendChild(svg("line", { x1: x, y1: TOP, x2: x, y2: TOP + length, stroke: "rgba(255,255,255,0.75)", "stroke-width": 2, "stroke-dasharray": "3 3" }));
+    chart.appendChild(svg("circle", { cx: x, cy: TOP + length, r: tier.points ? 7 : 4, fill: tier.color, stroke: "#12324f", "stroke-width": 1.5 }));
+  });
+  return chart;
+}
+
+// Poll: a gold star sticker for each vote. They overlap and pile up along each choice's row like a bar graph.
+function starSticker(option, i) {
+  const star = svg("svg", { viewBox: "0 0 24 24", class: "poll-star" });
+  star.appendChild(svg("polygon", {
+    points: "12,1.8 15,8.6 22.4,9.3 16.8,14.2 18.5,21.5 12,17.7 5.5,21.5 7.2,14.2 1.6,9.3 9,8.6",
+    fill: "#ffd400", stroke: "#c27a00", "stroke-width": 1.4, "stroke-linejoin": "round",
+  }));
+  star.style.transform = "rotate(" + (((i * 47 + option * 19) % 40) - 20) + "deg)"; // each sticker is stuck on a little crooked
+  star.style.top = ((i * 5 + option * 3) % 5) - 2 + "px";
+  return star;
+}
+
+function pollBody(inner, post, showPlaceholders) {
+  let options = post.options || post.items || [];
+  options = options.filter((t) => String(t).trim());
+  if (options.length === 0 && showPlaceholders) options = ["Choice 1", "Choice 2"];
+  const votes = post.votes || {};
+  const counts = options.map(() => 0);
+  Object.values(votes).forEach((choice) => {
+    if (counts[choice] !== undefined) counts[choice]++;
+  });
+  const mine = viewerId ? votes[viewerId] : undefined;
+
+  const STARS_WIDTH = 152; // room for stars; they squeeze closer together as the pile grows
+  const STAR = 20;
+  options.forEach((text, i) => {
+    const row = el("button", "poll-opt" + (mine === i ? " mine" : ""));
+    row.type = "button";
+    row.dataset.option = i;
+    row.append(el("span", "poll-label", (mine === i ? "✓ " : "") + text));
+    const line = el("div", "poll-line");
+    const pile = el("div", "poll-pile");
+    const step = counts[i] > 1 ? Math.min(STAR, (STARS_WIDTH - STAR) / (counts[i] - 1)) : 0;
+    for (let v = 0; v < counts[i]; v++) {
+      const star = starSticker(i, v);
+      star.style.left = v * step + "px";
+      pile.appendChild(star);
+    }
+    line.append(pile, el("span", "poll-count", String(counts[i])));
+    row.appendChild(line);
+    inner.appendChild(row);
+  });
+  const total = counts.reduce((a, b) => a + b, 0);
+  inner.appendChild(el("p", "poll-total", total + (total === 1 ? " vote" : " votes") + (mine === undefined ? "" : " · you voted")));
+}
+
+// Music: a cassette tape stuck straight to the board. Click it to play; the two reels spin while it plays.
+function cassettePost(inner, post, showPlaceholders) {
+  const key = post.id || "preview"; // which cassette is playing (see musicPlayer.js)
+  const text = post.title || (showPlaceholders ? "Song name" : "");
+  const tape = el("div", "cassette" + (post.music ? " playable" : ""));
+  tape.dataset.key = key;
+  tape.title = post.music ? "Click to play" : "";
+  if (isPlaying(key)) tape.classList.add("playing"); // this post was redrawn while its song was playing
+
+  const label = el("div", "cassette-label");
+  // longer names get smaller writing so the whole song name fits
+  const size = text.length > 26 ? " tiny" : text.length > 16 ? " small" : "";
+  const title = el("span", "cassette-title" + size, text);
+  label.appendChild(title);
+  const window = el("div", "cassette-window");
+  window.append(el("span", "reel"), el("span", "reel"));
+  tape.append(label, window);
+
+  let resetTimer = null;
+  tape.addEventListener("click", () => {
+    if (!post.music) return;
+    toggleMusic(key, post.music, (message) => {
+      // couldn't play: say so on the label for a moment
+      title.textContent = message;
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => { title.textContent = text; }, 3500);
+    });
+  });
+  inner.appendChild(tape);
+}
+
 function addPlayAgain(inner, post) {
   if (!post.winner) return;
   const again = el("button", "game-reset", "Play again");
@@ -148,6 +256,23 @@ export function buildPostElement(post, showPlaceholders = false) {
     } else {
       inner.appendChild(el("div", "draw-img")); // a blank sheet of paper
     }
+  } else if (post.type === "music") {
+    cassettePost(inner, post, showPlaceholders);
+  } else if (post.type === "poll") {
+    inner.appendChild(el("h3", "post-title", post.title || (showPlaceholders ? "Question?" : "")));
+    pollBody(inner, post, showPlaceholders);
+  } else if (post.type === "krillion") {
+    const tiers = post.tiers && post.tiers.length === ANSWER_COUNT ? post.tiers : (showPlaceholders ? SAMPLE_TIERS : []);
+    const score = post.tiers && post.tiers.length === ANSWER_COUNT ? (post.score ?? totalPoints(tiers)) : totalPoints(tiers);
+    const poster = post.authorName || (showPlaceholders ? "Your name" : "");
+    if (poster) inner.appendChild(el("h3", "post-title", poster));
+    const big = el("div", "krill-score");
+    big.append(el("span", "krill-num", String(score)), el("span", "krill-pts", "points"));
+    inner.appendChild(big);
+    inner.appendChild(diveChart(tiers));
+    if (post.beaten !== undefined && post.beaten !== null && post.beaten !== "") {
+      inner.appendChild(el("p", "krill-beat", "Beat " + post.beaten + "% of players"));
+    }
   } else if (post.type === "ttt") {
     inner.appendChild(el("h3", "post-title", "Tic-tac-toe"));
     const grid = el("div", "ttt-grid");
@@ -159,6 +284,25 @@ export function buildPostElement(post, showPlaceholders = false) {
       grid.appendChild(cell);
     });
     inner.appendChild(grid);
+    inner.appendChild(el("p", "game-status", gameStatus(post)));
+    addPlayAgain(inner, post);
+  } else if (post.type === "c4") {
+    inner.appendChild(el("h3", "post-title", "Connect Four"));
+    // 7 columns, each one a button that drops a disc; 6 slots per column, top to bottom
+    const board = el("div", "c4-board");
+    const cells = post.cells || Array(42).fill("");
+    for (let c = 0; c < 7; c++) {
+      const column = el("button", "c4-col");
+      column.type = "button";
+      column.dataset.col = c;
+      column.setAttribute("aria-label", "Drop a disc in column " + (c + 1));
+      for (let r = 0; r < 6; r++) {
+        const mark = cells[r * 7 + c];
+        column.appendChild(el("span", "c4-slot" + (mark ? " " + mark.toLowerCase() : "")));
+      }
+      board.appendChild(column);
+    }
+    inner.appendChild(board);
     inner.appendChild(el("p", "game-status", gameStatus(post)));
     addPlayAgain(inner, post);
   } else if (post.type === "dots") {

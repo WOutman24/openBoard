@@ -21,7 +21,7 @@
       <!-- step 2: customize, with a live preview -->
       <section class="step" id="step-form" hidden>
         <div class="form-paper">
-          <label class="field">
+          <label class="field" id="title-field">
             <span id="title-label">Title</span>
             <input id="f-title" type="text" maxlength="20" autocomplete="off" />
             <small id="title-count"></small>
@@ -34,7 +34,7 @@
           </label>
 
           <div class="field" id="items-field" hidden>
-            <span>Items</span>
+            <span id="items-label">Items</span>
             <div id="item-rows"></div>
             <button type="button" id="add-item" class="link-btn">+ Add item</button>
           </div>
@@ -50,6 +50,32 @@
             <canvas id="f-canvas" width="400" height="300"></canvas>
             <div class="draw-tools" id="draw-tools"></div>
           </div>
+
+          <div class="field" id="music-field" hidden>
+            <span>Song link</span>
+            <input id="f-music" type="text" placeholder="Paste a YouTube or Spotify link" autocomplete="off" />
+            <small id="music-status"></small>
+          </div>
+
+          <div class="field" id="krill-field" hidden>
+            <span>Your Krillion results</span>
+            <textarea id="f-krill" rows="5" placeholder="Paste the text from Krillion's share button"></textarea>
+            <small id="krill-status"></small>
+            <span class="krill-beat-label">% of players you beat (optional)</span>
+            <input id="f-beaten" type="number" min="0" max="100" step="1" placeholder="e.g. 82" />
+          </div>
+
+          <label class="field">
+            <span>Stays on the board for</span>
+            <select id="f-life">
+              <option value="24">1 day</option>
+              <option value="48">2 days</option>
+              <option value="72">3 days</option>
+              <option value="96">4 days</option>
+              <option value="120">5 days</option>
+            </select>
+            <small>It slowly crumples, then falls off the board.</small>
+          </label>
         </div>
 
         <div class="preview-area"><div id="preview"></div></div>
@@ -73,9 +99,12 @@
 
     <script>
       import "../styles/posts.css";
-      import { onUserChanged } from "../lib/auth.js";
+      import { onUserChanged, getProfile } from "../lib/auth.js";
       import { getBoard, createPost, POST_LIMITS, GAME_TYPES } from "../lib/boards.js";
       import { buildPostElement } from "../lib/postView.js";
+      import { parseKrillion } from "../lib/krillion.js";
+      import { parseMusicLink, fetchMusicTitle } from "../lib/music.js";
+      import { stopMusic } from "../lib/musicPlayer.js";
 
       const boardId = new URLSearchParams(window.location.search).get("id");
       const $ = (selector) => document.querySelector(selector);
@@ -92,12 +121,22 @@
       const bodyInput = $("#f-body");
       const bodyCount = $("#body-count");
       const itemsField = $("#items-field");
+      const itemsLabel = $("#items-label");
       const itemRows = $("#item-rows");
       const addItemBtn = $("#add-item");
       const imageField = $("#image-field");
       const imageInput = $("#f-image");
       const imageStatus = $("#image-status");
       const drawField = $("#draw-field");
+      const lifeSelect = $("#f-life");
+      const titleField = $("#title-field");
+      const krillField = $("#krill-field");
+      const musicField = $("#music-field");
+      const musicInput = $("#f-music");
+      const musicStatus = $("#music-status");
+      const krillInput = $("#f-krill");
+      const krillStatus = $("#krill-status");
+      const beatenInput = $("#f-beaten");
       const canvas = $("#f-canvas");
       const drawTools = $("#draw-tools");
       const preview = $("#preview");
@@ -114,10 +153,18 @@
         body: "",
         items: [""],
         image: "",
+        authorName: "", // krillion: shown on the top line (filled in once we know who you are)
+        music: null, // music: { provider, kind, id } once a link has been read
+        day: 0, // krillion: which day's puzzle
+        tiers: null, // krillion: the 7 answers' rarity tiers
+        beaten: "", // krillion: % of players beaten (optional)
         tilt: Math.round((Math.random() * 6 - 3) * 10) / 10, // each post gets a slightly crooked angle
         x: 0.5,
         y: 0.5,
+        lifespanHours: 24, // how long it stays on the board (games are always 24)
       };
+      // keep this the same as POST_SIZE on the board page, so the spot you pick matches the real size
+      const POST_SIZE = 0.82;
       let step = "type";
 
       // ---------- step 1: the type cards ----------
@@ -126,6 +173,9 @@
         { type: "list", label: "To-do list", sample: { type: "list", title: "To do", items: ["First thing", "Second thing", "Third thing"] } },
         { type: "photo", label: "Photo", sample: { type: "photo", title: "Title" } },
         { type: "draw", label: "Draw paper", sample: { type: "draw", title: "Title" } },
+        { type: "poll", label: "Poll", sample: { type: "poll", title: "Pizza for lunch?", options: ["Yes", "Obviously", "Pineapple"], votes: { a: 0, b: 0, c: 0, d: 1, e: 1, f: 2 } } },
+        { type: "music", label: "Music", sample: { type: "music", title: "Summer Mix" } },
+        { type: "krillion", label: "Krillion", sample: { type: "krillion", day: 155, tiers: ["schooler", "schooler", "rare", "schooler", "schooler", "rare", "deepcut"], beaten: 82 } },
       ];
 
       for (const t of TYPES) {
@@ -134,10 +184,36 @@
         btn.className = "card";
         const label = document.createElement("span");
         label.textContent = t.label;
-        btn.append(buildPostElement(t.sample, true), label);
+        // the preview sits in a box that is scaled to fit (see fitCards), so every card fits on screen
+        const view = document.createElement("div");
+        view.className = "card-view";
+        const scaler = document.createElement("div");
+        scaler.className = "card-scale";
+        scaler.appendChild(buildPostElement(t.sample, true));
+        view.appendChild(scaler);
+        btn.append(view, label);
         btn.addEventListener("click", () => chooseType(t.type));
         cards.appendChild(btn);
       }
+
+      // Scales all the type cards by the same amount, as large as fits, so two rows are fully visible
+      // with no scrolling. (The cards hold real posts of different heights; the tallest decides.)
+      function fitCards() {
+        if (stepType.hidden) return;
+        let scale = 1;
+        for (const view of cards.querySelectorAll(".card-view")) {
+          const scaler = view.firstElementChild;
+          scaler.style.transform = "none"; // measure at full size
+          const w = scaler.offsetWidth + 24; // room for the post's tilt and shadow
+          const h = scaler.offsetHeight + 24;
+          scale = Math.min(scale, view.clientWidth / w, view.clientHeight / h);
+        }
+        for (const view of cards.querySelectorAll(".card-view")) {
+          view.firstElementChild.style.transform = "translate(-50%, -50%) scale(" + Math.max(0.2, scale) + ")";
+        }
+      }
+      window.addEventListener("resize", fitCards);
+      document.fonts?.ready.then(fitCards); // text sizes change once the fonts have loaded
 
       // ---------- steps ----------
       const FORM_HEADINGS = {
@@ -145,11 +221,15 @@
         list: "Make your list",
         photo: "Add your photo",
         draw: "Draw something",
+        krillion: "Share your Krillion",
+        poll: "Ask a question",
+        music: "Share a song",
       };
 
       function showStep(name) {
         step = name;
         stepType.hidden = name !== "type";
+        if (name === "type") requestAnimationFrame(fitCards);
         stepForm.hidden = name !== "form";
         stepPlace.hidden = name !== "place";
         nextBtn.hidden = name === "type";
@@ -169,19 +249,35 @@
           draft.type = type;
           draft.title = "";
           draft.body = "";
-          draft.items = [""];
+          draft.items = type === "poll" ? ["", ""] : [""];
           draft.image = "";
+          draft.day = 0;
+          draft.music = null;
+          stopMusic();
+          musicInput.value = "";
+          musicStatus.textContent = "";
+          draft.tiers = null;
+          draft.beaten = "";
+          krillInput.value = "";
+          beatenInput.value = "";
+          krillStatus.textContent = "";
           titleInput.value = "";
           bodyInput.value = "";
           imageInput.value = "";
           imageStatus.textContent = "";
           clearCanvas();
         }
-        titleLabel.textContent = type === "list" ? "List title" : "Title";
+        titleLabel.textContent = type === "list" ? "List title" : type === "poll" ? "Question" : type === "music" ? "Song name (on the label)" : "Title";
+        titleInput.maxLength = type === "poll" ? POST_LIMITS.question : type === "music" ? POST_LIMITS.song : POST_LIMITS.title;
+        itemsLabel.textContent = type === "poll" ? "Choices (up to " + POST_LIMITS.maxOptions + ")" : "Items";
+        addItemBtn.textContent = type === "poll" ? "+ Add choice" : "+ Add item";
         bodyField.hidden = type !== "note";
-        itemsField.hidden = type !== "list";
+        itemsField.hidden = type !== "list" && type !== "poll";
         imageField.hidden = type !== "photo";
         drawField.hidden = type !== "draw";
+        titleField.hidden = type === "krillion" || type === "music"; // krillion's title is made from the poster's name, a cassette's from the song
+        krillField.hidden = type !== "krillion";
+        musicField.hidden = type !== "music";
         drawItemRows();
         updateCounts();
         drawPreview();
@@ -191,7 +287,7 @@
 
       // ---------- step 2: the form ----------
       function updateCounts() {
-        titleCount.textContent = titleInput.value.length + " / " + POST_LIMITS.title;
+        titleCount.textContent = titleInput.value.length + " / " + titleInput.maxLength;
         bodyCount.textContent = bodyInput.value.length + " / " + POST_LIMITS.body;
       }
 
@@ -199,6 +295,61 @@
         preview.innerHTML = "";
         preview.appendChild(buildPostElement(draft, true));
       }
+
+      // krillion: read the pasted share text as you type
+      krillInput.addEventListener("input", () => {
+        const result = parseKrillion(krillInput.value);
+        if (result.error !== undefined) {
+          draft.tiers = null;
+          draft.day = 0;
+          krillStatus.textContent = result.error;
+        } else {
+          draft.tiers = result.tiers;
+          draft.day = result.day;
+          draft.score = result.sum;
+          krillStatus.textContent = "Read it! Day " + result.day + ", " + result.sum + " points" +
+            (result.score !== result.sum ? " (your paste said " + result.score + ", using the answers' total)" : "");
+        }
+        drawPreview();
+      });
+      // music: read the pasted link as you type, then look up the song's name for the tape's label
+      let lookupNo = 0; // so a slow answer for an old link can't overwrite a newer one
+      musicInput.addEventListener("input", async () => {
+        stopMusic(); // a new link means the preview tape isn't the song that was playing
+        const result = parseMusicLink(musicInput.value);
+        const mine = ++lookupNo;
+        draft.title = "";
+        if (result.error !== undefined) {
+          draft.music = null;
+          musicStatus.textContent = result.error;
+          drawPreview();
+          return;
+        }
+        draft.music = { provider: result.provider, kind: result.kind, id: result.id };
+        musicStatus.textContent = "Got it! Looking up the song name...";
+        drawPreview();
+        try {
+          const name = await fetchMusicTitle(draft.music, POST_LIMITS.song);
+          if (mine !== lookupNo) return;
+          draft.title = name;
+          musicStatus.textContent = "Got it! Click the tape in the preview to hear it.";
+        } catch (e) {
+          console.error("Couldn't look up the song name:", e);
+          if (mine !== lookupNo) return;
+          musicStatus.textContent = "Got it! I couldn't find the song's name, so the tape will say \"Untitled tape\".";
+          draft.title = "Untitled tape";
+        }
+        drawPreview();
+      });
+      beatenInput.addEventListener("input", () => {
+        const n = Number(beatenInput.value);
+        draft.beaten = beatenInput.value !== "" && n >= 0 && n <= 100 ? n : "";
+        drawPreview();
+      });
+
+      lifeSelect.addEventListener("change", () => {
+        draft.lifespanHours = Number(lifeSelect.value);
+      });
 
       titleInput.addEventListener("input", () => {
         draft.title = titleInput.value;
@@ -222,7 +373,7 @@
           input.type = "text";
           input.maxLength = POST_LIMITS.item;
           input.value = text;
-          input.placeholder = "Item " + (i + 1);
+          input.placeholder = (draft.type === "poll" ? "Choice " : "Item ") + (i + 1);
           input.autocomplete = "off";
           input.addEventListener("input", () => {
             draft.items[i] = input.value;
@@ -230,7 +381,7 @@
           });
           row.appendChild(input);
 
-          if (draft.items.length > 1) {
+          if (draft.items.length > (draft.type === "poll" ? 2 : 1)) {
             const remove = document.createElement("button");
             remove.type = "button";
             remove.textContent = "×";
@@ -244,7 +395,7 @@
           }
           itemRows.appendChild(row);
         });
-        addItemBtn.hidden = draft.items.length >= POST_LIMITS.maxItems;
+        addItemBtn.hidden = draft.items.length >= (draft.type === "poll" ? POST_LIMITS.maxOptions : POST_LIMITS.maxItems);
       }
 
       addItemBtn.addEventListener("click", () => {
@@ -392,6 +543,10 @@
         if (draft.type === "list" && !draft.items.some((t) => t.trim())) return "Add at least one item";
         if (draft.type === "photo" && !draft.image) return "Choose a photo first";
         if (draft.type === "draw" && !draft.image) return "Draw something first";
+        if (draft.type === "music" && !draft.music) return "Paste a YouTube or Spotify link first";
+        if (draft.type === "poll" && !draft.title.trim()) return "Write a question";
+        if (draft.type === "poll" && draft.items.filter((t) => t.trim()).length < 2) return "Add at least two choices";
+        if (draft.type === "krillion" && !draft.tiers) return "Paste your Krillion results first";
         return "";
       }
 
@@ -407,7 +562,7 @@
         const rect = placeBoard.getBoundingClientRect();
         ghost.style.left = draft.x * 100 + "%";
         ghost.style.top = draft.y * 100 + "%";
-        ghost.style.transform = "translate(-50%, -50%) scale(" + rect.width / 1280 + ")";
+        ghost.style.transform = "translate(-50%, -50%) scale(" + (rect.width / 1280) * POST_SIZE + ")";
       }
 
       function moveTo(event) {
@@ -473,6 +628,14 @@
           window.location.href = "/dashboard";
           return;
         }
+        getProfile(user.uid)
+          .then((profile) => {
+            if (profile) {
+              draft.authorName = profile.displayName;
+              if (draft.type === "krillion") drawPreview();
+            }
+          })
+          .catch(console.error);
         try {
           const board = await getBoard(boardId);
           if (!board) throw new Error("Board not found");
@@ -501,18 +664,34 @@
 
   /* step 1: the type cards */
   .card {
+    /* four to a row, two rows, together filling the page (see .cards) */
+    box-sizing: border-box;
+    width: calc((100% - 3 * 1.5rem) / 4);
+    height: calc((100% - 1rem) / 2);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1.2rem;
-    padding: 1.4rem 1.2rem 1rem;
+    gap: 0.4rem;
+    padding: 0.4rem 0.6rem 0.2rem;
     background: none;
     border: none;
     cursor: pointer;
     font-family: "Patrick Hand", cursive;
-    font-size: 1.7rem;
+    font-size: 1.5rem;
     color: #2b2410;
     transition: transform 0.15s;
+  }
+  .card-view {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+  }
+  .card-scale {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
   }
   .card:hover {
     transform: translateY(-6px) rotate(-1.5deg);
@@ -559,6 +738,7 @@
     color: rgba(43, 36, 16, 0.6);
   }
   .form-paper input[type="text"],
+  .form-paper input[type="number"],
   .form-paper textarea {
     box-sizing: border-box;
     width: 100%;
@@ -573,6 +753,21 @@
   .form-paper textarea {
     border: 2px solid #2b2410;
     resize: vertical;
+  }
+  .field > span.krill-beat-label {
+    margin-top: 0.8rem;
+    font-size: 1.3rem;
+  }
+  .form-paper select {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.2rem;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid #2b2410;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.3rem;
+    color: #2b2410;
   }
   .form-paper input:focus,
   .form-paper textarea:focus {
@@ -747,11 +942,17 @@
     gap: 0.4rem;
   }
   .cards {
+    flex: 1;
+    align-self: stretch;
+    height: 100%;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: wrap; /* a short last row is centered */
     justify-content: center;
-    align-items: flex-start;
-    gap: 2.5rem;
+    align-content: center;
+    gap: 1rem 1.5rem;
+  }
+  #step-type {
+    overflow: hidden; /* the type cards are scaled to fit, so this page never scrolls */
   }
 
   .preview-area {

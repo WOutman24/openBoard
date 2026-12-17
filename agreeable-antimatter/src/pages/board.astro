@@ -46,6 +46,36 @@
         </svg>
       </button>
 
+      <!-- trash: pick up the hand, then drag one of your own posts onto it to throw it away -->
+      <button type="button" class="trash" id="trash-btn" aria-label="Trash can" title="Trash: drag one of your posts here to throw it away">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <radialGradient id="trashGrad" cx="35%" cy="30%" r="75%">
+              <stop offset="0" stop-color="#f6f6f6" />
+              <stop offset="1" stop-color="#8d9298" />
+            </radialGradient>
+          </defs>
+          <circle cx="32" cy="32" r="28" fill="url(#trashGrad)" stroke="#5a5e62" stroke-width="2.5" />
+          <g class="trash-lid">
+            <rect x="19" y="16" width="26" height="5" rx="2" fill="#4a4f54" />
+            <rect x="28" y="12.5" width="8" height="4.5" rx="1.5" fill="#4a4f54" />
+          </g>
+          <path d="M21.5 24h21l-1.8 22a3 3 0 01-3 2.7H26.3a3 3 0 01-3-2.7z" fill="#6b7076" stroke="#3b3f43" stroke-width="2" stroke-linejoin="round" />
+          <path d="M28 29v15M32 29v15M36 29v15" stroke="#c9cdd1" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      </button>
+
+      <!-- "are you sure?" box, shown before a post is thrown away -->
+      <div class="confirm" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-text">
+        <div class="confirm-card">
+          <p class="confirm-text" id="confirm-text"></p>
+          <div class="confirm-buttons">
+            <button type="button" id="confirm-no">Keep it</button>
+            <button type="button" id="confirm-yes" class="danger">Throw Away</button>
+          </div>
+        </div>
+      </div>
+
       <!-- a short instruction while the pencil or the lighter is picked up -->
       <p class="mode-hint" id="mode-hint" hidden></p>
 
@@ -83,6 +113,17 @@
                 <path d="M24 6v52M40 6v52M6 24h52M6 40h52" stroke="#111" stroke-width="3" />
                 <circle cx="15" cy="15" r="5" fill="none" stroke="#111" stroke-width="3" />
                 <path d="M27 27l10 10M37 27l-10 10" stroke="#111" stroke-width="3" stroke-linecap="round" />
+              </svg>
+            </button>
+            <button type="button" class="game-opt" data-game="c4" aria-label="Connect Four">
+              <span class="game-label">Connect Four</span>
+              <svg viewBox="0 0 64 64" aria-hidden="true">
+                <rect x="6" y="8" width="52" height="48" rx="4" fill="#1e63c8" stroke="#12408a" stroke-width="3" />
+                <g stroke="#12408a" stroke-width="1.5">
+                  <circle cx="17" cy="19" r="5.5" fill="#fdfcf5" /><circle cx="32" cy="19" r="5.5" fill="#fdfcf5" /><circle cx="47" cy="19" r="5.5" fill="#fdfcf5" />
+                  <circle cx="17" cy="32" r="5.5" fill="#fdfcf5" /><circle cx="32" cy="32" r="5.5" fill="#d32f2f" /><circle cx="47" cy="32" r="5.5" fill="#fdfcf5" />
+                  <circle cx="17" cy="45" r="5.5" fill="#d32f2f" /><circle cx="32" cy="45" r="5.5" fill="#ffd400" /><circle cx="47" cy="45" r="5.5" fill="#ffd400" />
+                </g>
               </svg>
             </button>
             <button type="button" class="game-opt" data-game="dots" aria-label="Dots and boxes">
@@ -142,12 +183,19 @@
         saveDrawing,
         playMove,
         playEdge,
+        playColumn,
+        votePoll,
         resetGame,
         movePost,
         burnPost,
+        deletePost,
+        lifeProgress,
       } from "../lib/boards.js";
-      import { buildPostElement } from "../lib/postView.js";
+      import { buildPostElement, setViewer } from "../lib/postView.js";
+      import { stopMusicFor } from "../lib/musicPlayer.js";
+      import { playTrashSound } from "../lib/sounds.js";
       import { burnAway } from "../lib/burn.js";
+      import { installCrumple, applyCrumple } from "../lib/crumple.js";
       import "../styles/posts.css";
 
       // The board's ID travels in the address: /board?id=abc123
@@ -221,7 +269,9 @@
       let stopWatching = null;
 
       // posts are sized relative to the board's width, so the board looks the same at any screen size
-      const boardScale = () => postsLayer.clientWidth / 1280;
+      // POST_SIZE shrinks every post a little (1 = full size) to leave more room on the board
+      const POST_SIZE = 0.82;
+      const boardScale = () => (postsLayer.clientWidth / 1280) * POST_SIZE;
 
       function holderFor(post) {
         const holder = document.createElement("div");
@@ -233,13 +283,71 @@
         holder.style.transform = "translate(-50%, -50%) scale(" + boardScale() + ")";
         holder.appendChild(buildPostElement(post));
         makeDrawable(holder, post);
+
+        // older posts look more crumpled
+        const age = lifeProgress(post);
+        if (age !== null) applyCrumple(holder, Math.max(0, age), post.id);
         return holder;
       }
+
+      // ---------- lifespans: posts crumple as they age, then fall off the board and are deleted ----------
+      installCrumple();
+      const expiring = new Set(); // ids of posts that are falling or being deleted
+
+      // instant = true skips the falling animation (the post was already out of date when the board opened)
+      function expire(id, instant) {
+        if (expiring.has(id)) return;
+        expiring.add(id);
+        const holder = placed.get(id);
+        const paper = holder?.querySelector(".post");
+        let finished = false;
+
+        const finish = async () => {
+          if (finished) return;
+          finished = true;
+          holder?.remove();
+          placed.delete(id);
+          try {
+            await deletePost(boardId, id);
+          } catch (e) {
+            // maybe our clock is a little ahead of the server's, or the rules aren't updated yet
+            console.warn("Couldn't delete an expired post (will try again):", e.code || e);
+          }
+          expiring.delete(id); // if the delete failed, the next check tries again
+        };
+
+        if (instant || !paper) {
+          finish();
+          return;
+        }
+        holder.style.pointerEvents = "none";
+        applyCrumple(holder, 1, id);
+        paper.classList.add("falling");
+        paper.addEventListener("animationend", finish, { once: true });
+        setTimeout(finish, 3000);
+      }
+
+      // every so often: crumple posts a bit more, and let the ones that ran out of time fall
+      function checkAges() {
+        const now = Date.now();
+        for (const [id, post] of postData) {
+          const age = lifeProgress(post, now);
+          if (age === null) continue; // an old post from before lifespans: never expires
+          if (age >= 1) {
+            expire(id, !placed.has(id));
+            continue;
+          }
+          const holder = placed.get(id);
+          if (holder && !burning.has(id)) applyCrumple(holder, Math.max(0, age), id);
+        }
+      }
+      setInterval(checkAges, 20000);
 
       function handlePostChanges(changes) {
         for (const { kind, post } of changes) {
           const old = placed.get(post.id);
           if (kind === "removed") {
+            stopMusicFor(post.id); // a deleted cassette stops playing
             old?.remove();
             placed.delete(post.id);
             postData.delete(post.id);
@@ -247,6 +355,13 @@
           }
           const before = postData.get(post.id);
           postData.set(post.id, post);
+
+          // out of time: don't show it, let it fall off and delete it
+          const age = lifeProgress(post);
+          if (age !== null && age >= 1) {
+            expire(post.id, kind === "added" || !old);
+            continue;
+          }
 
           // a new burn id means someone just set this post on fire: play the animation on this screen too
           if (kind === "modified" && post.burnId && post.burnId !== before?.burnId) {
@@ -270,6 +385,8 @@
       const burnBtn = document.querySelector("#burn-btn");
 
       const moveBtn = document.querySelector("#move-btn");
+      const trashBtn = document.querySelector("#trash-btn");
+      const confirmBox = document.querySelector("#confirm");
       const gameBtn = document.querySelector("#game-btn");
       const gameMenu = document.querySelector("#game-menu");
 
@@ -311,6 +428,7 @@
         drawBtn.classList.toggle("active", mode === "draw");
         burnBtn.classList.toggle("active", mode === "burn");
         moveBtn.classList.toggle("active", mode === "move");
+        trashBtn.classList.toggle("active", mode === "move"); // the trash is the hand, with a place to drop things
         palette.hidden = mode !== "draw";
         closeGameMenu();
         refreshHint();
@@ -322,7 +440,7 @@
         hint.textContent =
           mode === "draw" ? "Pick a color, then draw on any drawing paper" :
           mode === "burn" ? "Click a post to burn it (it grows back)" :
-          mode === "move" ? "Drag any post to move it" : "";
+          mode === "move" ? "Drag a post to move it, or drop it on the trash can to throw it away" : "";
       }
 
       // shows a short message for a couple of seconds
@@ -347,8 +465,89 @@
         wait: "Not your turn yet",
         watching: "Two other people are already playing this one",
         taken: "That one is taken",
+        full: "That column is full",
+        already: "You already voted on that poll",
         over: "That game is over. Press Play again",
       };
+
+      // ---------- the trash can ----------
+
+      // "Are you sure?" box. Resolves true for "Throw it away", false for anything else (Keep it, Esc, clicking outside).
+      function askConfirm(text) {
+        return new Promise((resolve) => {
+          document.querySelector("#confirm-text").textContent = text;
+          confirmBox.hidden = false;
+          const yes = document.querySelector("#confirm-yes");
+          const no = document.querySelector("#confirm-no");
+          no.focus(); // the safe choice is the one Enter would press
+          const finish = (answer) => {
+            confirmBox.hidden = true;
+            yes.removeEventListener("click", onYes);
+            no.removeEventListener("click", onNo);
+            confirmBox.removeEventListener("pointerdown", onOutside);
+            window.removeEventListener("keydown", onKey, true);
+            resolve(answer);
+          };
+          const onYes = () => finish(true);
+          const onNo = () => finish(false);
+          const onOutside = (e) => { if (e.target === confirmBox) finish(false); };
+          const onKey = (e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation(); // Esc closes the box only, not the hand tool underneath
+            finish(false);
+          };
+          yes.addEventListener("click", onYes);
+          no.addEventListener("click", onNo);
+          confirmBox.addEventListener("pointerdown", onOutside);
+          window.addEventListener("keydown", onKey, true);
+        });
+      }
+
+      // glides a post back to where it was before it was picked up
+      function snapBack(holder, post) {
+        holder.style.transition = "left 0.25s ease-out, top 0.25s ease-out";
+        holder.style.left = post.x * 100 + "%";
+        holder.style.top = post.y * 100 + "%";
+        holder.style.zIndex = post.z || 0;
+        setTimeout(() => { holder.style.transition = ""; }, 300);
+      }
+
+      // A post was dropped on the trash can. Only the person who posted it can throw it away,
+      // and they are asked first. (The database enforces the same rule: only the author can delete.)
+      async function throwAway(id, holder) {
+        const post = postData.get(id);
+        if (!post) return;
+        if (post.authorId !== me.uid) {
+          flash("You don't have permission to throw this away");
+          snapBack(holder, post);
+          return;
+        }
+        const sure = await askConfirm("Are you sure you want to trash that?");
+        if (!sure) {
+          snapBack(holder, post);
+          return;
+        }
+
+        // it slides into the can and shrinks away while the sound plays
+        playTrashSound();
+        const board = postsLayer.getBoundingClientRect();
+        const can = trashBtn.getBoundingClientRect();
+        holder.style.transition = "left 0.32s ease-in, top 0.32s ease-in, transform 0.32s ease-in, opacity 0.32s ease-in";
+        holder.style.left = ((can.left + can.width / 2 - board.left) / board.width) * 100 + "%";
+        holder.style.top = ((can.top + can.height / 2 - board.top) / board.height) * 100 + "%";
+        holder.style.transform = "translate(-50%, -50%) scale(0.05) rotate(40deg)";
+        holder.style.opacity = "0.2";
+        trashBtn.classList.add("thrown");
+        setTimeout(() => trashBtn.classList.remove("thrown"), 400);
+        await new Promise((r) => setTimeout(r, 330));
+        try {
+          await deletePost(boardId, id);
+        } catch (e) {
+          console.error("Couldn't throw that away:", e);
+          flash("Couldn't throw that away");
+          putBack(id); // a fresh copy, back where it was
+        }
+      }
 
       // rebuilds a post from the latest data we have (undoes a mark that turned out not to be allowed)
       function putBack(postId) {
@@ -408,6 +607,42 @@
         }
       }
 
+      // Drops a Connect Four disc. Your disc shows up right away at the lowest empty spot in that column.
+      async function tryColumn(postId, colEl) {
+        const col = Number(colEl.dataset.col);
+        const game = postData.get(postId);
+        const mark = game ? myMarkFor(game) : null;
+        if (game && mark && game.turn === mark && !game.winner) {
+          const slots = [...colEl.querySelectorAll(".c4-slot")];
+          const free = slots.filter((slot) => !slot.classList.contains("x") && !slot.classList.contains("o"));
+          const target = free[free.length - 1]; // slots go top to bottom, so the last free one is the lowest
+          if (target) target.classList.add(mark.toLowerCase());
+        }
+
+        try {
+          const result = await playColumn(boardId, postId, col, myName);
+          if (GAME_MESSAGES[result]) {
+            flash(GAME_MESSAGES[result]);
+            putBack(postId);
+          }
+        } catch (e) {
+          console.error("Couldn't drop that disc:", e);
+          flash("Couldn't drop that disc");
+          putBack(postId);
+        }
+      }
+
+      // Votes on a poll. The star appears as soon as the vote is saved; you only get one vote.
+      async function tryVote(postId, optionEl) {
+        try {
+          const result = await votePoll(boardId, postId, Number(optionEl.dataset.option));
+          if (GAME_MESSAGES[result]) flash(GAME_MESSAGES[result]);
+        } catch (e) {
+          console.error("Couldn't vote:", e);
+          flash("Couldn't save your vote");
+        }
+      }
+
       // ---------- the game widget ----------
       function closeGameMenu() {
         gameMenu.hidden = true;
@@ -432,6 +667,11 @@
       drawBtn.addEventListener("click", () => setMode("draw"));
       burnBtn.addEventListener("click", () => setMode("burn"));
       moveBtn.addEventListener("click", () => setMode("move"));
+      trashBtn.addEventListener("click", () => {
+        // the trash works with the hand: pick it up if it isn't already, then drag a post onto the can
+        if (mode !== "move") setMode("move");
+        else flash("Drag one of your posts onto the trash can");
+      });
       window.addEventListener("keydown", (event) => {
         if (event.key !== "Escape") return;
         if (mode) setMode(mode);
@@ -568,6 +808,16 @@
           if (event.detail === 0) tryMove(postId, cell);
           return;
         }
+        const column = event.target.closest(".c4-col");
+        if (column) {
+          if (event.detail === 0) tryColumn(postId, column);
+          return;
+        }
+        const choice = event.target.closest(".poll-opt");
+        if (choice) {
+          if (event.detail === 0) tryVote(postId, choice); // keyboard; the mouse votes on press (below)
+          return;
+        }
 
         if (event.target.closest(".game-reset")) {
           resetGame(boardId, postId, postData.get(postId)?.type).catch(console.error);
@@ -585,6 +835,10 @@
         if (cell) tryMove(holder.dataset.id, cell);
         const edge = event.target.closest(".edge");
         if (edge) tryEdge(holder.dataset.id, edge);
+        const column = event.target.closest(".c4-col");
+        if (column) tryColumn(holder.dataset.id, column);
+        const choice = event.target.closest(".poll-opt");
+        if (choice) tryVote(holder.dataset.id, choice);
       });
 
       // The hand: press on any post and drag it somewhere else. It is saved when you let go,
@@ -616,18 +870,38 @@
         let x = post.x;
         let y = post.y;
 
+        // is the pointer over the trash can? (a little extra room around it makes it easy to hit)
+        const overTrash = (e) => {
+          const r = trashBtn.getBoundingClientRect();
+          const pad = 14;
+          return e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad;
+        };
+        let lastOverTrash = false;
+
         const onMove = (e) => {
+          lastOverTrash = overTrash(e);
+          trashBtn.classList.toggle("hot", lastOverTrash); // the lid opens
           const f = fraction(e);
           x = Math.min(0.97, Math.max(0.03, f.x - offsetX));
           y = Math.min(0.97, Math.max(0.03, f.y - offsetY));
           holder.style.left = x * 100 + "%";
           holder.style.top = y * 100 + "%";
         };
-        const onUp = async () => {
+        const onUp = async (e) => {
           holder.removeEventListener("pointermove", onMove);
           holder.removeEventListener("pointerup", onUp);
           holder.removeEventListener("pointercancel", onUp);
           holder.classList.remove("lifted");
+          const droppedOnTrash = e.type === "pointerup" && overTrash(e);
+          trashBtn.classList.remove("hot");
+          if (droppedOnTrash) {
+            try {
+              await throwAway(id, holder);
+            } finally {
+              dragging.delete(id);
+            }
+            return;
+          }
           try {
             await movePost(boardId, id, x, y, topZ);
           } catch (e) {
@@ -665,6 +939,7 @@
           return;
         }
         me = user;
+        setViewer(user.uid); // so polls can show which choice is yours
         getProfile(user.uid)
           .then((profile) => { if (profile) myName = profile.displayName; })
           .catch(console.error);
@@ -847,8 +1122,21 @@
   .burn-mode .placed {
     cursor: pointer;
   }
+  .burn-mode .placed .cassette {
+    pointer-events: none; /* with the lighter in hand, a click lights the post instead of playing it */
+  }
 
   /* after a burn, the post fades back in */
+  /* a post whose time ran out: it drops off the bottom of the board, tumbling */
+  .post.falling {
+    animation: fall-off 2s cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+  }
+  @keyframes fall-off {
+    0% { translate: 0 0; rotate: 0deg; }
+    12% { translate: 0 -10px; rotate: -5deg; }
+    100% { translate: 40px 150vh; rotate: 55deg; }
+  }
+
   .placed.regrow {
     animation: regrow 0.7s ease-out;
   }
@@ -1081,6 +1369,114 @@
   }
   .exit:hover {
     transform: scale(1.08);
+  }
+
+  /* trash can, just right of the back button */
+  .trash {
+    position: absolute;
+    left: calc(3.4rem + 62px + 1.2rem);
+    bottom: 3.2rem;
+    width: 62px;
+    height: 62px;
+    padding: 0;
+    background: none;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.4));
+    transition: transform 0.15s;
+    z-index: 3;
+  }
+  .trash:hover {
+    transform: scale(1.08);
+  }
+  .trash svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .trash.active {
+    box-shadow: 0 0 0 4px #f8e57a;
+  }
+  .trash-lid {
+    transform-box: view-box;
+    transform-origin: 19px 19px;
+    transition: transform 0.15s;
+  }
+  /* a post is hovering over it: the lid tips open and the can grows */
+  .trash.hot {
+    transform: scale(1.25);
+    box-shadow: 0 0 0 5px #ff8a7a;
+  }
+  .trash.hot .trash-lid {
+    transform: rotate(-32deg) translateY(-3px);
+  }
+  .trash.thrown {
+    animation: trash-bump 0.4s ease-out;
+  }
+  @keyframes trash-bump {
+    30% {
+      transform: scale(1.18) rotate(-6deg);
+    }
+    60% {
+      transform: scale(0.95) rotate(4deg);
+    }
+  }
+
+  /* the "are you sure?" box */
+  .confirm {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    background: rgba(20, 12, 4, 0.5);
+  }
+  .confirm[hidden] {
+    display: none;
+  }
+  .confirm-card {
+    box-sizing: border-box;
+    width: min(420px, 90vw);
+    padding: 1.6rem 1.8rem 1.4rem;
+    background: #fdfcf5;
+    border: 3px solid #2b2410;
+    box-shadow: 4px 8px 16px rgba(0, 0, 0, 0.5);
+    transform: rotate(-0.8deg);
+    text-align: center;
+    font-family: "Patrick Hand", cursive;
+    color: #2b2410;
+  }
+  .confirm-text {
+    margin: 0 0 1.2rem;
+    font-family: "Caveat Brush", cursive;
+    font-size: 2rem;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  .confirm-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 1.2rem;
+  }
+  .confirm-buttons button {
+    padding: 0.4rem 1.3rem;
+    border: none;
+    background: #f8e57a;
+    box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.35);
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.5rem;
+    color: #2b2410;
+    cursor: pointer;
+  }
+  .confirm-buttons button.danger {
+    background: #e8604c;
+    color: #fff;
+  }
+  .confirm-buttons button:hover,
+  .confirm-buttons button:focus-visible {
+    transform: scale(1.06);
+    outline: 3px solid #2b2410;
   }
 
   /* feature buttons, bottom right */
