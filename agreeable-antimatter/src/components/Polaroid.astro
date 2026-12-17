@@ -1,0 +1,12 @@
+---
+import "../styles/posts.css";
+
+const { title = "", image = "", tilt = 0 } = Astro.props;
+---
+
+<div class="post post-photo" style={`--tilt: ${tilt}deg`}>
+  <div class="post-inner">
+    {image ? <img src={image} alt={title || "photo"} /> : <div class="empty">No photo yet</div>}
+    <p class="post-caption">{title}</p>
+  </div>
+</div>

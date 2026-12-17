@@ -1,28 +1,12 @@
 ---
+import "../styles/posts.css";
 
-const {title, text} = Astro.props;
-
+const { title = "", text = "", tilt = 0 } = Astro.props;
 ---
 
-<div>
-
-  <h2>{title}</h2>
-  <body>{text}</body>
-
+<div class="post post-note" style={`--tilt: ${tilt}deg`}>
+  <div class="post-inner">
+    <h3 class="post-title">{title}</h3>
+    <p class="post-body">{text}</p>
+  </div>
 </div>
-
-<style>
-
-  .stick{
-
-    --fold : 44px;
-    position : absolute;
-    left: 0;
-    bottom : 0;
-    width : var(--fold);
-    height : var(--fold);
-    background : linear-gradient(45 deg, transparent 50%, #e2cc55, #fff3a8 100%);
-
-  }
-
-</style>

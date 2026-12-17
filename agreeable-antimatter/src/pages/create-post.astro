@@ -1,0 +1,823 @@
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>openBoard - New Post</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Patrick+Hand&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main class="board">
+      <header class="banner"><h1 id="heading"></h1></header>
+
+      <!-- step 1: choose a type -->
+      <section class="step" id="step-type">
+        <div class="cards" id="cards"></div>
+      </section>
+
+      <!-- step 2: customize, with a live preview -->
+      <section class="step" id="step-form" hidden>
+        <div class="form-paper">
+          <label class="field">
+            <span id="title-label">Title</span>
+            <input id="f-title" type="text" maxlength="20" autocomplete="off" />
+            <small id="title-count"></small>
+          </label>
+
+          <label class="field" id="body-field" hidden>
+            <span>Description</span>
+            <textarea id="f-body" maxlength="1000" rows="7"></textarea>
+            <small id="body-count"></small>
+          </label>
+
+          <div class="field" id="items-field" hidden>
+            <span>Items</span>
+            <div id="item-rows"></div>
+            <button type="button" id="add-item" class="link-btn">+ Add item</button>
+          </div>
+
+          <div class="field" id="image-field" hidden>
+            <span>Photo</span>
+            <input id="f-image" type="file" accept="image/*" />
+            <small id="image-status"></small>
+          </div>
+
+          <div class="field" id="draw-field" hidden>
+            <span>Drawing</span>
+            <canvas id="f-canvas" width="400" height="300"></canvas>
+            <div class="draw-tools" id="draw-tools"></div>
+          </div>
+        </div>
+
+        <div class="preview-area"><div id="preview"></div></div>
+      </section>
+
+      <!-- step 3: choose where it sticks -->
+      <section class="step place" id="step-place" hidden>
+        <div class="place-board" id="place-board">
+          <div class="ghost" id="ghost"></div>
+        </div>
+        <p class="hint">Click or drag to choose where it sticks</p>
+      </section>
+
+      <p id="error"></p>
+
+      <div class="bar">
+        <button type="button" id="back-btn">Back</button>
+        <button type="button" id="next-btn" hidden>Next</button>
+      </div>
+    </main>
+
+    <script>
+      import "../styles/posts.css";
+      import { onUserChanged } from "../lib/auth.js";
+      import { getBoard, createPost, POST_LIMITS } from "../lib/boards.js";
+      import { buildPostElement } from "../lib/postView.js";
+
+      const boardId = new URLSearchParams(window.location.search).get("id");
+      const $ = (selector) => document.querySelector(selector);
+
+      const heading = $("#heading");
+      const stepType = $("#step-type");
+      const stepForm = $("#step-form");
+      const stepPlace = $("#step-place");
+      const cards = $("#cards");
+      const titleLabel = $("#title-label");
+      const titleInput = $("#f-title");
+      const titleCount = $("#title-count");
+      const bodyField = $("#body-field");
+      const bodyInput = $("#f-body");
+      const bodyCount = $("#body-count");
+      const itemsField = $("#items-field");
+      const itemRows = $("#item-rows");
+      const addItemBtn = $("#add-item");
+      const imageField = $("#image-field");
+      const imageInput = $("#f-image");
+      const imageStatus = $("#image-status");
+      const drawField = $("#draw-field");
+      const canvas = $("#f-canvas");
+      const drawTools = $("#draw-tools");
+      const preview = $("#preview");
+      const placeBoard = $("#place-board");
+      const ghost = $("#ghost");
+      const error = $("#error");
+      const backBtn = $("#back-btn");
+      const nextBtn = $("#next-btn");
+
+      // Everything the user has chosen so far
+      const draft = {
+        type: null,
+        title: "",
+        body: "",
+        items: [""],
+        image: "",
+        tilt: Math.round((Math.random() * 6 - 3) * 10) / 10, // each post gets a slightly crooked angle
+        x: 0.5,
+        y: 0.5,
+      };
+      let step = "type";
+
+      // ---------- step 1: the type cards ----------
+      const TYPES = [
+        { type: "note", label: "Note", sample: { type: "note", title: "Title", body: "Words go here..." } },
+        { type: "list", label: "To-do list", sample: { type: "list", title: "To do", items: ["First thing", "Second thing", "Third thing"] } },
+        { type: "photo", label: "Photo", sample: { type: "photo", title: "Title" } },
+        { type: "draw", label: "Draw paper", sample: { type: "draw", title: "Title" } },
+      ];
+
+      for (const t of TYPES) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "card";
+        const label = document.createElement("span");
+        label.textContent = t.label;
+        btn.append(buildPostElement(t.sample, true), label);
+        btn.addEventListener("click", () => chooseType(t.type));
+        cards.appendChild(btn);
+      }
+
+      // ---------- steps ----------
+      const FORM_HEADINGS = {
+        note: "Write your note",
+        list: "Make your list",
+        photo: "Add your photo",
+        draw: "Draw something",
+      };
+
+      function showStep(name) {
+        step = name;
+        stepType.hidden = name !== "type";
+        stepForm.hidden = name !== "form";
+        stepPlace.hidden = name !== "place";
+        nextBtn.hidden = name === "type";
+        nextBtn.textContent = name === "form" ? "Next: pick a spot" : "Stick it!";
+        nextBtn.disabled = false;
+        error.textContent = "";
+        heading.textContent =
+          name === "type" ? "What do you want to post?" :
+          name === "form" ? FORM_HEADINGS[draft.type] :
+          "Pick a spot on the board";
+        if (name === "place") drawGhost();
+      }
+
+      function chooseType(type) {
+        if (draft.type !== type) {
+          // a new type starts with empty fields
+          draft.type = type;
+          draft.title = "";
+          draft.body = "";
+          draft.items = [""];
+          draft.image = "";
+          titleInput.value = "";
+          bodyInput.value = "";
+          imageInput.value = "";
+          imageStatus.textContent = "";
+          clearCanvas();
+        }
+        titleLabel.textContent = type === "list" ? "List title" : "Title";
+        bodyField.hidden = type !== "note";
+        itemsField.hidden = type !== "list";
+        imageField.hidden = type !== "photo";
+        drawField.hidden = type !== "draw";
+        drawItemRows();
+        updateCounts();
+        drawPreview();
+        showStep("form");
+      }
+
+      // ---------- step 2: the form ----------
+      function updateCounts() {
+        titleCount.textContent = titleInput.value.length + " / " + POST_LIMITS.title;
+        bodyCount.textContent = bodyInput.value.length + " / " + POST_LIMITS.body;
+      }
+
+      function drawPreview() {
+        preview.innerHTML = "";
+        preview.appendChild(buildPostElement(draft, true));
+      }
+
+      titleInput.addEventListener("input", () => {
+        draft.title = titleInput.value;
+        updateCounts();
+        drawPreview();
+      });
+      bodyInput.addEventListener("input", () => {
+        draft.body = bodyInput.value;
+        updateCounts();
+        drawPreview();
+      });
+
+      // list items: one input per item, rebuilt only when items are added or removed
+      function drawItemRows() {
+        itemRows.innerHTML = "";
+        draft.items.forEach((text, i) => {
+          const row = document.createElement("div");
+          row.className = "item-row";
+
+          const input = document.createElement("input");
+          input.type = "text";
+          input.maxLength = POST_LIMITS.item;
+          input.value = text;
+          input.placeholder = "Item " + (i + 1);
+          input.autocomplete = "off";
+          input.addEventListener("input", () => {
+            draft.items[i] = input.value;
+            drawPreview();
+          });
+          row.appendChild(input);
+
+          if (draft.items.length > 1) {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = "×";
+            remove.setAttribute("aria-label", "Remove item");
+            remove.addEventListener("click", () => {
+              draft.items.splice(i, 1);
+              drawItemRows();
+              drawPreview();
+            });
+            row.appendChild(remove);
+          }
+          itemRows.appendChild(row);
+        });
+        addItemBtn.hidden = draft.items.length >= POST_LIMITS.maxItems;
+      }
+
+      addItemBtn.addEventListener("click", () => {
+        draft.items.push("");
+        drawItemRows();
+        itemRows.lastElementChild?.querySelector("input")?.focus();
+      });
+
+      // photos: shrink in the browser, then keep the result as text inside the post
+      async function shrinkImage(file) {
+        const bitmap = await createImageBitmap(file);
+        let max = 720;
+        let quality = 0.78;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(bitmap.width * scale);
+          canvas.height = Math.round(bitmap.height * scale);
+          canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          const url = canvas.toDataURL("image/jpeg", quality);
+          if (url.length < POST_LIMITS.imageChars) return url;
+          max *= 0.75;
+          quality -= 0.1;
+        }
+        throw new Error("Image too large");
+      }
+
+      imageInput.addEventListener("change", async () => {
+        const file = imageInput.files[0];
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+          imageStatus.textContent = "That isn't an image";
+          return;
+        }
+        imageStatus.textContent = "Processing...";
+        try {
+          draft.image = await shrinkImage(file);
+          imageStatus.textContent = "Photo ready";
+          drawPreview();
+        } catch (e) {
+          console.error(e);
+          draft.image = "";
+          imageStatus.textContent = "Couldn't read that image";
+        }
+      });
+
+      // ---------- draw paper ----------
+      const ctx = canvas.getContext("2d");
+      const PENS = [
+        { name: "Black", color: "#1a1a1a", size: 3 },
+        { name: "Red", color: "#d32f2f", size: 3 },
+        { name: "Blue", color: "#1e63c8", size: 3 },
+        { name: "Green", color: "#2e8b3d", size: 3 },
+        { name: "Eraser", color: "#ffffff", size: 18 },
+      ];
+      let pen = PENS[0];
+      let drawing = false;
+      let last = null;
+
+      // white paper; also forgets any drawing already in the draft
+      function clearCanvas() {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        draft.image = "";
+      }
+
+      // the pen buttons
+      for (const p of PENS) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pen" + (p === pen ? " active" : "");
+        btn.title = p.name;
+        btn.setAttribute("aria-label", p.name);
+        if (p.name === "Eraser") btn.textContent = "Eraser";
+        else btn.style.background = p.color;
+        btn.addEventListener("click", () => {
+          pen = p;
+          drawTools.querySelectorAll(".pen").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+        drawTools.appendChild(btn);
+      }
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "link-btn";
+      clearBtn.textContent = "Clear";
+      clearBtn.addEventListener("click", () => {
+        clearCanvas();
+        drawPreview();
+      });
+      drawTools.appendChild(clearBtn);
+
+      // turns a pointer position into a spot on the canvas (the canvas is shown at a different size than 400x300)
+      function canvasPoint(event) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((event.clientX - rect.left) * canvas.width) / rect.width,
+          y: ((event.clientY - rect.top) * canvas.height) / rect.height,
+        };
+      }
+
+      function strokeTo(from, to) {
+        ctx.strokeStyle = pen.color;
+        ctx.lineWidth = pen.size;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(to.x, to.y);
+        ctx.stroke();
+      }
+
+      // saves the picture as text (PNG keeps lines crisp; JPEG is the fallback if it's too big)
+      function exportDrawing() {
+        let url = canvas.toDataURL("image/png");
+        if (url.length > POST_LIMITS.imageChars) url = canvas.toDataURL("image/jpeg", 0.7);
+        return url;
+      }
+
+      canvas.addEventListener("pointerdown", (event) => {
+        drawing = true;
+        canvas.setPointerCapture(event.pointerId);
+        last = canvasPoint(event);
+        strokeTo(last, { x: last.x + 0.01, y: last.y }); // a tap makes a dot
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (!drawing) return;
+        const point = canvasPoint(event);
+        strokeTo(last, point);
+        last = point;
+      });
+      function stopDrawing() {
+        if (!drawing) return;
+        drawing = false;
+        draft.image = exportDrawing();
+        drawPreview();
+      }
+      canvas.addEventListener("pointerup", stopDrawing);
+      canvas.addEventListener("pointercancel", stopDrawing);
+
+      clearCanvas();
+
+      // returns a message if the draft isn't ready, or "" if it is
+      function problem() {
+        if (draft.type === "note" && !draft.title.trim() && !draft.body.trim()) return "Write a title or a description";
+        if (draft.type === "list" && !draft.items.some((t) => t.trim())) return "Add at least one item";
+        if (draft.type === "photo" && !draft.image) return "Choose a photo first";
+        if (draft.type === "draw" && !draft.image) return "Draw something first";
+        return "";
+      }
+
+      // ---------- step 3: choose the spot ----------
+      function drawGhost() {
+        ghost.innerHTML = "";
+        ghost.appendChild(buildPostElement(draft, true));
+        positionGhost();
+      }
+
+      // x and y are fractions of the board, so the spot works at any screen size
+      function positionGhost() {
+        const rect = placeBoard.getBoundingClientRect();
+        ghost.style.left = draft.x * 100 + "%";
+        ghost.style.top = draft.y * 100 + "%";
+        ghost.style.transform = "translate(-50%, -50%) scale(" + rect.width / 1280 + ")";
+      }
+
+      function moveTo(event) {
+        const rect = placeBoard.getBoundingClientRect();
+        draft.x = Math.min(0.95, Math.max(0.05, (event.clientX - rect.left) / rect.width));
+        draft.y = Math.min(0.95, Math.max(0.05, (event.clientY - rect.top) / rect.height));
+        positionGhost();
+      }
+
+      let dragging = false;
+      placeBoard.addEventListener("pointerdown", (event) => {
+        dragging = true;
+        placeBoard.setPointerCapture(event.pointerId);
+        moveTo(event);
+      });
+      placeBoard.addEventListener("pointermove", (event) => {
+        if (dragging) moveTo(event);
+      });
+      placeBoard.addEventListener("pointerup", () => {
+        dragging = false;
+      });
+      window.addEventListener("resize", () => {
+        if (step === "place") positionGhost();
+      });
+
+      // ---------- buttons ----------
+      backBtn.addEventListener("click", () => {
+        if (step === "place") showStep("form");
+        else if (step === "form") showStep("type");
+        else window.location.href = "/board?id=" + boardId;
+      });
+
+      nextBtn.addEventListener("click", async () => {
+        error.textContent = "";
+        if (step === "form") {
+          const message = problem();
+          if (message) {
+            error.textContent = message;
+            return;
+          }
+          showStep("place");
+          return;
+        }
+
+        nextBtn.disabled = true;
+        try {
+          await createPost(boardId, draft);
+          window.location.href = "/board?id=" + boardId;
+        } catch (e) {
+          console.error(e);
+          error.textContent = "Couldn't stick it. Try again.";
+          nextBtn.disabled = false;
+        }
+      });
+
+      // ---------- who is here ----------
+      onUserChanged(async (user) => {
+        if (!user) {
+          window.location.href = "/login";
+          return;
+        }
+        if (!boardId) {
+          window.location.href = "/dashboard";
+          return;
+        }
+        try {
+          const board = await getBoard(boardId);
+          if (!board) throw new Error("Board not found");
+          showStep("type");
+        } catch (e) {
+          console.error(e);
+          window.location.href = "/dashboard";
+        }
+      });
+    </script>
+  </body>
+</html>
+
+<!-- Global styles: these also apply to elements the script creates -->
+<style is:global>
+  html, body {
+    margin: 0;
+    height: 100%;
+  }
+  [hidden] {
+    display: none !important;
+  }
+
+  /* step 1: the type cards */
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.2rem;
+    padding: 1.4rem 1.2rem 1rem;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.7rem;
+    color: #2b2410;
+    transition: transform 0.15s;
+  }
+  .card:hover {
+    transform: translateY(-6px) rotate(-1.5deg);
+  }
+  .card .post {
+    pointer-events: none;
+  }
+  .card.soon {
+    width: 150px;
+    justify-content: center;
+    text-align: center;
+    opacity: 0.55;
+    cursor: default;
+    border: 2px dashed rgba(43, 36, 16, 0.5);
+    border-radius: 6px;
+  }
+  .card.soon:hover {
+    transform: none;
+  }
+
+  /* step 2: the form */
+  .form-paper {
+    box-sizing: border-box;
+    width: min(420px, 90vw);
+    padding: 1.6rem;
+    background: #fdfcf5;
+    box-shadow: 4px 8px 16px rgba(0, 0, 0, 0.4);
+    font-family: "Patrick Hand", cursive;
+    color: #2b2410;
+  }
+  .field {
+    display: block;
+    margin-bottom: 1.2rem;
+  }
+  .field > span {
+    display: block;
+    font-family: "Caveat Brush", cursive;
+    font-size: 1.6rem;
+  }
+  .field small {
+    display: block;
+    text-align: right;
+    font-size: 1rem;
+    color: rgba(43, 36, 16, 0.6);
+  }
+  .form-paper input[type="text"],
+  .form-paper textarea {
+    box-sizing: border-box;
+    width: 100%;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid #2b2410;
+    padding: 0.2rem;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.3rem;
+    color: #2b2410;
+  }
+  .form-paper textarea {
+    border: 2px solid #2b2410;
+    resize: vertical;
+  }
+  .form-paper input:focus,
+  .form-paper textarea:focus {
+    outline: none;
+    border-color: #b3541e;
+  }
+  .item-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+  }
+  .item-row button,
+  .link-btn {
+    background: none;
+    border: none;
+    padding: 0.1rem 0.4rem;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.3rem;
+    color: #2b2410;
+    cursor: pointer;
+  }
+  .item-row button:hover,
+  .link-btn:hover {
+    text-decoration: underline;
+  }
+
+  /* the drawing canvas and its pens */
+  #f-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    background: #fff;
+    border: 2px solid #2b2410;
+    cursor: crosshair;
+    touch-action: none; /* so dragging on a touch screen draws instead of scrolling */
+  }
+  .draw-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+  }
+  .pen {
+    min-width: 1.9rem;
+    height: 1.9rem;
+    padding: 0 0.4rem;
+    border: 2px solid #2b2410;
+    border-radius: 50%;
+    background: #fff;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1rem;
+    color: #2b2410;
+    cursor: pointer;
+  }
+  .pen:empty {
+    width: 1.9rem;
+    padding: 0;
+  }
+  .pen:not(:empty) {
+    border-radius: 1rem;
+  }
+  .pen.active {
+    outline: 3px solid #b3541e;
+    outline-offset: 2px;
+  }
+
+  /* step 3: the spot picker */
+  .ghost {
+    position: absolute;
+    width: 220px;
+    transform-origin: center;
+    pointer-events: none;
+  }
+</style>
+
+<style>
+  .board {
+    position: relative;
+    box-sizing: border-box;
+    height: 100vh;
+    padding: 3.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    overflow-y: auto;
+    background-color: #c68e56;
+    background-image:
+      radial-gradient(rgba(90, 55, 20, 0.35) 1px, transparent 1.5px),
+      radial-gradient(rgba(255, 220, 170, 0.3) 1px, transparent 1.5px);
+    background-size: 14px 14px, 23px 23px;
+    background-position: 0 0, 7px 9px;
+  }
+
+  /* wooden frame around the whole screen */
+  .board::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    box-shadow:
+      inset 0 0 0 3px #3f2610,
+      inset 0 0 0 26px #7a4e2a,
+      inset 0 0 0 28px #3f2610,
+      inset 0 0 40px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  /* a screw in each corner of the frame */
+  .board::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    background-image:
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px);
+    background-size: 26px 26px;
+    background-repeat: no-repeat;
+    background-position: left top, right top, left bottom, right bottom;
+  }
+
+  /* heading strip, same look as the board's title banner */
+  .banner {
+    position: relative;
+    align-self: center;
+    flex: none;
+    transform: rotate(-0.6deg);
+    filter: drop-shadow(3px 6px 6px rgba(0, 0, 0, 0.35));
+  }
+  .banner::before {
+    content: "";
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff9a8f, #d32f2f 55%, #8e1b1b);
+    box-shadow: 1px 3px 4px rgba(0, 0, 0, 0.4);
+    z-index: 2;
+  }
+  .banner h1 {
+    margin: 0;
+    padding: 0.6rem 2.4rem 0.8rem;
+    background: #fdfcf5;
+    font-family: "Caveat Brush", cursive;
+    font-size: 2.2rem;
+    font-weight: 400;
+    text-align: center;
+    color: #111;
+  }
+
+  .step {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3rem;
+    overflow-y: auto;
+  }
+  .step.place {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+  }
+  .cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 2.5rem;
+  }
+
+  .preview-area {
+    min-width: 260px;
+    display: flex;
+    justify-content: center;
+    padding: 1rem;
+  }
+  #preview {
+    transform: scale(1.15);
+  }
+
+  /* the mini board where the post is placed */
+  .place-board {
+    position: relative;
+    width: min(900px, 100%, calc((100vh - 21rem) * 16 / 9));
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    cursor: crosshair;
+    touch-action: none;
+    background-color: #b8814b;
+    background-image:
+      radial-gradient(rgba(90, 55, 20, 0.35) 1px, transparent 1.5px),
+      radial-gradient(rgba(255, 220, 170, 0.3) 1px, transparent 1.5px);
+    background-size: 14px 14px, 23px 23px;
+    background-position: 0 0, 7px 9px;
+    box-shadow: inset 0 0 0 3px #3f2610, inset 0 0 24px rgba(0, 0, 0, 0.35);
+  }
+  .hint {
+    margin: 0.6rem 0 0;
+    text-align: center;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.3rem;
+    color: #fdf6e3;
+    text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.6);
+  }
+
+  #error {
+    flex: none;
+    min-height: 1.4em;
+    margin: 0;
+    text-align: center;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.3rem;
+    font-weight: bold;
+    color: #fff1ee;
+    text-shadow: 1px 1px 3px rgba(120, 10, 0, 0.8);
+  }
+
+  .bar {
+    flex: none;
+    display: flex;
+    justify-content: space-between;
+  }
+  .bar button {
+    padding: 0.45rem 1.5rem;
+    background: #f8e57a;
+    border: none;
+    box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.35);
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.5rem;
+    color: #2b2410;
+    cursor: pointer;
+    transform: rotate(-1deg);
+  }
+  .bar button:hover {
+    transform: rotate(1deg) scale(1.04);
+  }
+  .bar button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+</style>
