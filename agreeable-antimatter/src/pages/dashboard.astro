@@ -1,6 +1,3 @@
----
-import CommunityTab from "../components/CommunityTab.astro";
----
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -34,14 +31,12 @@ import CommunityTab from "../components/CommunityTab.astro";
       </aside>
 
       <section class="paper">
-        <h1>My Communities</h1>
-        <ul id="board-list">
-          <CommunityTab title="FirstCommunity"/>
-          <CommunityTab title="SecondCommunity"/>
-          <CommunityTab title="ThirdCommunityt"/>
-        </ul>
         <div class="holes"><span></span><span></span><span></span></div>
         <div class="margin-line"></div>
+        <div class="paper-scroll">
+          <h1>MY COMMUNITIES</h1>
+          <ul id="board-list"></ul>
+        </div>
       </section>
     </main>
 
@@ -52,7 +47,7 @@ import CommunityTab from "../components/CommunityTab.astro";
       const nameEl = document.querySelector("#display-name");
       const list = document.querySelector("#board-list");
       const logoutBtn = document.querySelector("#logout-btn");
-      /*
+
       // Fetches the boards this user belongs to and draws one row for each
       async function showBoards() {
         list.innerHTML = "";
@@ -64,7 +59,7 @@ import CommunityTab from "../components/CommunityTab.astro";
           list.appendChild(li);
         }
       }
-        */
+
       // Runs once Firebase knows whether anyone is logged in, and again on login or logout
       onUserChanged(async (user) => {
         if (!user) {
@@ -83,6 +78,10 @@ import CommunityTab from "../components/CommunityTab.astro";
       logoutBtn.addEventListener("click", async () => {
         await logOut();
         window.location.href = "/login";
+      });
+
+      document.querySelector("#create-board-btn").addEventListener("click", () => {
+        window.location.href = "/createBoard";
       });
     </script>
   </body>
@@ -312,14 +311,15 @@ import CommunityTab from "../components/CommunityTab.astro";
     list-style: none;
     border-top: 1px solid #5b8fd6; /* blue lines */
   }
-  #board-list li {
+  /* :global is needed because these rows are created by the script, not in the page's HTML */
+  #board-list :global(li) {
     padding: 0.8rem 0;
     text-align: center;
     font-size: 1.7rem;
     border-bottom: 1px solid #5b8fd6;
     cursor: pointer;
   }
-  #board-list li:hover {
+  #board-list :global(li:hover) {
     background: rgba(91, 143, 214, 0.1);
   }
 
@@ -336,3 +336,4 @@ import CommunityTab from "../components/CommunityTab.astro";
     }
   }
 </style>
+

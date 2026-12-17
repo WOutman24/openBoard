@@ -1,0 +1,351 @@
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>openBoard - Create Board</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Patrick+Hand&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main class="board">
+      <section class="paper">
+        <div class="rows">
+          <div class="row">
+            <label class="label" for="title">Title:</label>
+            <input id="title" type="text" maxlength="40" autocomplete="off" />
+            <span></span>
+          </div>
+
+          <ul id="member-list"></ul>
+
+          <div class="row">
+            <label class="label" for="add-user">Add User:</label>
+            <input id="add-user" type="text" autocomplete="off" />
+            <button type="button" id="add-btn" aria-label="Add user">+</button>
+          </div>
+
+          <p id="error"></p>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="back-btn">Back</button>
+          <button type="button" id="create-btn">Create Board</button>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      import { onUserChanged } from "../lib/auth.js";
+      import { createBoard, findUserByUsername } from "../lib/boards.js";
+
+      const titleInput = document.querySelector("#title");
+      const addInput = document.querySelector("#add-user");
+      const addBtn = document.querySelector("#add-btn");
+      const list = document.querySelector("#member-list");
+      const error = document.querySelector("#error");
+      const backBtn = document.querySelector("#back-btn");
+      const createBtn = document.querySelector("#create-btn");
+
+      let me = null;     // the logged-in user
+      const added = [];  // everyone added so far: { uid, username, displayName }
+
+      onUserChanged((user) => {
+        if (!user) {
+          window.location.href = "/login";
+          return;
+        }
+        me = user;
+      });
+
+      // Redraws the list of added people from the `added` array
+      function drawMembers() {
+        list.innerHTML = "";
+        for (const person of added) {
+          const li = document.createElement("li");
+
+          const swatch = document.createElement("span");
+          swatch.className = "swatch";
+
+          const name = document.createElement("span");
+          name.className = "member-name";
+          name.textContent = person.displayName;
+
+          // order matters: bullet square, then the name line, then an empty spacer
+          li.append(swatch, name, document.createElement("span"));
+          list.appendChild(li);
+        }
+      }
+
+      async function addUser() {
+        error.textContent = "";
+        const username = addInput.value.trim().toLowerCase();
+        if (!username || !me) return;
+
+        try {
+          const user = await findUserByUsername(username);
+          if (!user) {
+            error.textContent = "User not found";
+            return;
+          }
+          if (user.uid === me.uid) {
+            error.textContent = "You're already on this board";
+            return;
+          }
+          if (added.some((p) => p.uid === user.uid)) {
+            error.textContent = "Already added";
+            return;
+          }
+
+          added.push(user);
+          drawMembers();
+          addInput.value = "";
+          addInput.focus();
+          addInput.scrollIntoView({ block: "nearest" }); // keep the Add User line visible
+        } catch (e) {
+          console.error(e);
+          error.textContent = "Something went wrong. Try again.";
+        }
+      }
+
+      addBtn.addEventListener("click", addUser);
+      addInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") addUser();
+      });
+
+      backBtn.addEventListener("click", () => {
+        window.location.href = "/dashboard";
+      });
+
+      createBtn.addEventListener("click", async () => {
+        error.textContent = "";
+        const title = titleInput.value.trim();
+        if (!title) {
+          error.textContent = "Give your board a title";
+          return;
+        }
+
+        createBtn.disabled = true;
+        try {
+          await createBoard(title, added.map((p) => p.uid));
+          window.location.href = "/dashboard";
+        } catch (e) {
+          console.error(e);
+          error.textContent = "Couldn't create the board. Try again.";
+          createBtn.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>
+
+<!-- Global styles: these also apply to the rows that the script creates -->
+<style is:global>
+  html, body {
+    margin: 0;
+    height: 100%;
+  }
+  [hidden] {
+    display: none !important;
+  }
+
+  /* every row (title, each added person, add user) shares the same three columns */
+  .row,
+  #member-list li {
+    display: grid;
+    grid-template-columns: var(--cols);
+    align-items: end;
+    column-gap: 0.6rem;
+    margin-bottom: 0.9rem;
+  }
+
+  #member-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* yellow square outlined in black, like a bullet to the left of the name */
+  .swatch {
+    justify-self: end; /* sits right up against the name line: change to "start" to push it to the paper's left edge */
+    width: 1.5rem;
+    height: 1.5rem;
+    box-sizing: border-box;
+    margin-bottom: 0.45rem;
+    background: #f8e57a;
+    border: 2px solid #000;
+  }
+
+  /* an added person: name centered on the line */
+  .member-name {
+    box-sizing: border-box;
+    height: 2.6rem;
+    line-height: 2.6rem;
+    text-align: center;
+    font-size: 2rem;
+    border-bottom: 1.5px solid #111;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>
+
+<style>
+  .board {
+    position: relative;
+    box-sizing: border-box;
+    height: 100vh;
+    padding: 3.4rem;
+    display: flex;
+    justify-content: center;
+    background-color: #c68e56;
+    background-image:
+      radial-gradient(rgba(90, 55, 20, 0.35) 1px, transparent 1.5px),
+      radial-gradient(rgba(255, 220, 170, 0.3) 1px, transparent 1.5px);
+    background-size: 14px 14px, 23px 23px;
+    background-position: 0 0, 7px 9px;
+  }
+
+  /* wooden frame around the whole screen */
+  .board::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    box-shadow:
+      inset 0 0 0 3px #3f2610,
+      inset 0 0 0 26px #7a4e2a,
+      inset 0 0 0 28px #3f2610,
+      inset 0 0 40px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  /* a screw in each corner of the frame */
+  .board::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    background-image:
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px);
+    background-size: 26px 26px;
+    background-repeat: no-repeat;
+    background-position: left top, right top, left bottom, right bottom;
+  }
+
+  /* the white paper in the middle */
+  .paper {
+    --cols: 9.5rem 1fr 2.4rem; /* label | line | right-hand column for the + button */
+    box-sizing: border-box;
+    width: min(620px, 100%);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 1.8rem 1.8rem 1.4rem;
+    background: #fdfcf5;
+    box-shadow: 4px 8px 16px rgba(0, 0, 0, 0.4);
+    font-family: "Caveat Brush", cursive;
+    color: #111;
+  }
+
+  /* the rows scroll if there are lots of people; the buttons stay at the bottom */
+  .rows {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 0.4rem;
+    scrollbar-width: thin;
+  }
+
+  .label {
+    font-size: 2.6rem;
+    line-height: 1;
+  }
+
+  input {
+    box-sizing: border-box;
+    min-width: 0;
+    height: 2.6rem;
+    background: transparent;
+    border: none;
+    border-bottom: 1.5px solid #111;
+    padding: 0 0.2rem;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.6rem;
+    color: #2b2410;
+  }
+  input:focus {
+    outline: none;
+    border-bottom-color: #b3541e;
+  }
+
+  #add-btn {
+    justify-self: center;
+    width: 1.8rem;
+    height: 1.8rem;
+    margin-bottom: 0.4rem;
+    padding: 0;
+    background: none;
+    border: 2px solid #111;
+    border-radius: 50%;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.3rem;
+    line-height: 1;
+    color: #111;
+    cursor: pointer;
+  }
+  #add-btn:hover {
+    background: #f8e57a;
+  }
+
+  #error {
+    min-height: 1.4em;
+    margin: 0.4rem 0 0;
+    text-align: center;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.15rem;
+    color: #a3200f;
+  }
+
+  .actions {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 1rem;
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.6rem;
+  }
+  .actions button {
+    background: none;
+    border: none;
+    font: inherit;
+    color: #2b2410;
+    cursor: pointer;
+    padding: 0.2rem 0.4rem;
+  }
+  .actions button:hover {
+    text-decoration: underline;
+  }
+  .actions button:disabled {
+    opacity: 0.5;
+    cursor: default;
+    text-decoration: none;
+  }
+
+  @media (max-width: 520px) {
+    .board {
+      padding: 3.4rem 2rem;
+    }
+    .paper {
+      --cols: 6.5rem 1fr 2rem;
+    }
+    .label {
+      font-size: 2rem;
+    }
+  }
+</style>
