@@ -1,0 +1,264 @@
+---
+import CommunityTab from "../components/CommunityTab.astro";
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>openBoard - My Communities</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Patrick+Hand&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main class="board">
+      <aside class="side">
+        <div class="sticky-wrap profile">
+          <div class="sticky">
+            <div class="who">
+              <svg class="avatar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+              </svg>
+              <p class="name" id="display-name">Name</p>
+            </div>
+            <button type="button" id="logout-btn">Logout</button>
+          </div>
+        </div>
+
+        <div class="sticky-wrap create">
+          <button type="button" class="sticky" id="create-board-btn">Create Board</button>
+        </div>
+      </aside>
+
+      <section class="paper">
+        <h1>My Communities</h1>
+        <ul id="board-list">
+          <CommunityTab title="FirstCommunity"/>
+          <CommunityTab title="SecondCommunity"/>
+          <CommunityTab title="ThirdCommunityt"/>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  html, body {
+    margin: 0;
+    height: 100%;
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>
+
+<style>
+  .board {
+    position: relative;
+    box-sizing: border-box;
+    height: 100vh;
+    padding: 3.4rem;
+    display: grid;
+    grid-template-columns: minmax(190px, 260px) 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 2.5rem;
+    background-color: #c68e56;
+    background-image:
+      radial-gradient(rgba(90, 55, 20, 0.35) 1px, transparent 1.5px),
+      radial-gradient(rgba(255, 220, 170, 0.3) 1px, transparent 1.5px);
+    background-size: 14px 14px, 23px 23px;
+    background-position: 0 0, 7px 9px;
+  }
+
+  /* wooden frame around the whole screen */
+  .board::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    box-shadow:
+      inset 0 0 0 3px #3f2610,
+      inset 0 0 0 26px #7a4e2a,
+      inset 0 0 0 28px #3f2610,
+      inset 0 0 40px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  /* a screw in each corner of the frame */
+  .board::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    background-image:
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px),
+      radial-gradient(circle, #e6e6e6 0 3px, #6e6e6e 3.5px 4.5px, transparent 5px);
+    background-size: 26px 26px;
+    background-repeat: no-repeat;
+    background-position: left top, right top, left bottom, right bottom;
+  }
+
+  /* left column: the two sticky notes */
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 3rem;
+    align-content: flex-start;
+  }
+
+  .sticky-wrap {
+    position: relative;
+    filter: drop-shadow(3px 6px 6px rgba(0, 0, 0, 0.35));
+    transition: transform 0.15s;
+  }
+  .profile { transform: rotate(-1.5deg); }
+  .create { transform: rotate(1.5deg); }
+  .create:hover { transform: rotate(1.5deg) scale(1.03); }
+
+  /* red thumb tack */
+  .sticky-wrap::before {
+    content: "";
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff9a8f, #d32f2f 55%, #8e1b1b);
+    box-shadow: 1px 3px 4px rgba(0, 0, 0, 0.4);
+    z-index: 2;
+  }
+
+  .sticky {
+    --fold: 44px;
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    border: none;
+    background: #f8e57a;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, var(--fold) 100%, 0 calc(100% - var(--fold)));
+    font-family: "Patrick Hand", cursive;
+    font-size: 1.5rem;
+    color: #2b2410;
+  }
+  .sticky::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: var(--fold);
+    height: var(--fold);
+    background: linear-gradient(45deg, transparent 50%, #e2cc55 50%, #fff3a8 100%);
+  }
+
+  /* profile note */
+  .profile .sticky {
+    padding: 1.8rem 1.4rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+  }
+  .who {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.6rem;
+  }
+  .avatar {
+    width: 2.2rem;
+    height: 2.2rem;
+    flex: none;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+    border-bottom: 2px solid #2b2410;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #logout-btn {
+    align-self: center;
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    padding: 0.2rem 0.4rem;
+  }
+  #logout-btn:hover {
+    text-decoration: underline;
+  }
+
+  /* create board note: the whole note is the button */
+  .create .sticky {
+    min-height: 170px;
+    display: grid;
+    place-items: center;
+    font-size: 1.9rem;
+    cursor: pointer;
+  }
+
+  /* right side: the white paper with the board list */
+  .paper {
+    box-sizing: border-box;
+    overflow-y: auto;
+    padding: 1.5rem 2.5rem 2rem 4.5rem;
+    background-color: #fdfcf5;
+    /* the thin vertical line near the left edge, like notebook paper */
+    background-image: linear-gradient(
+      to right,
+      transparent 3rem,
+      rgba(0, 0, 0, 0.25) 3rem,
+      rgba(0, 0, 0, 0.25) calc(3rem + 2px),
+      transparent calc(3rem + 2px)
+    );
+    box-shadow: 4px 8px 16px rgba(0, 0, 0, 0.4);
+    font-family: "Patrick Hand", cursive;
+    color: #2b2410;
+  }
+  .paper h1 {
+    margin: 0 0 1.2rem;
+    text-align: center;
+    font-family: "Caveat Brush", cursive;
+    font-size: 3.2rem;
+    font-weight: 400;
+  }
+  #board-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid rgba(0, 0, 0, 0.25);
+  }
+  #board-list li {
+    padding: 0.8rem 0;
+    text-align: center;
+    font-size: 1.7rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+  }
+  #board-list li:hover {
+    background: rgba(0, 0, 0, 0.05);
+  }
+
+  /* narrow screens: stack the notes above the paper */
+  @media (max-width: 700px) {
+    .board {
+      height: auto;
+      min-height: 100vh;
+      grid-template-columns: 1fr;
+      grid-template-rows: auto;
+    }
+    .paper {
+      min-height: 60vh;
+    }
+  }
+</style>
