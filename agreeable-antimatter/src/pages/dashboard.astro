@@ -22,7 +22,7 @@ import CommunityTab from "../components/CommunityTab.astro";
                 <circle cx="12" cy="8" r="4" />
                 <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
               </svg>
-              <p class="name" id="display-name">Name</p>
+              <p class="name" id="display-name"></p>
             </div>
             <button type="button" id="logout-btn">Logout</button>
           </div>
@@ -40,8 +40,51 @@ import CommunityTab from "../components/CommunityTab.astro";
           <CommunityTab title="SecondCommunity"/>
           <CommunityTab title="ThirdCommunityt"/>
         </ul>
+        <div class="holes"><span></span><span></span><span></span></div>
+        <div class="margin-line"></div>
       </section>
     </main>
+
+    <script>
+      import { onUserChanged, getProfile, logOut } from "../lib/auth.js";
+      import { getMyBoards } from "../lib/boards.js";
+
+      const nameEl = document.querySelector("#display-name");
+      const list = document.querySelector("#board-list");
+      const logoutBtn = document.querySelector("#logout-btn");
+      /*
+      // Fetches the boards this user belongs to and draws one row for each
+      async function showBoards() {
+        list.innerHTML = "";
+        const boards = await getMyBoards();
+        for (const board of boards) {
+          const li = document.createElement("li");
+          li.textContent = board.name;
+          li.dataset.id = board.id; // saved for later, when clicking a row opens that board
+          list.appendChild(li);
+        }
+      }
+        */
+      // Runs once Firebase knows whether anyone is logged in, and again on login or logout
+      onUserChanged(async (user) => {
+        if (!user) {
+          window.location.href = "/login"; // not logged in: back to the login page
+          return;
+        }
+        try {
+          const profile = await getProfile(user.uid);
+          nameEl.textContent = profile ? profile.displayName : "User";
+          await showBoards();
+        } catch (e) {
+          console.error(e);
+        }
+      });
+
+      logoutBtn.addEventListener("click", async () => {
+        await logOut();
+        window.location.href = "/login";
+      });
+    </script>
   </body>
 </html>
 
@@ -104,12 +147,12 @@ import CommunityTab from "../components/CommunityTab.astro";
     background-position: left top, right top, left bottom, right bottom;
   }
 
-  /* left column: the two sticky notes */
+  /* left column: profile note at the top, Create Board note at the bottom */
   .side {
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
     gap: 3rem;
-    align-content: flex-start;
   }
 
   .sticky-wrap {
@@ -178,6 +221,7 @@ import CommunityTab from "../components/CommunityTab.astro";
   .name {
     flex: 1;
     min-width: 0;
+    min-height: 1.4em;
     margin: 0;
     text-align: center;
     border-bottom: 2px solid #2b2410;
@@ -207,23 +251,53 @@ import CommunityTab from "../components/CommunityTab.astro";
     cursor: pointer;
   }
 
-  /* right side: the white paper with the board list */
+  /* right side: the white paper */
   .paper {
+    position: relative;
     box-sizing: border-box;
-    overflow-y: auto;
-    padding: 1.5rem 2.5rem 2rem 4.5rem;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     background-color: #fdfcf5;
-    /* the thin vertical line near the left edge, like notebook paper */
-    background-image: linear-gradient(
-      to right,
-      transparent 3rem,
-      rgba(0, 0, 0, 0.25) 3rem,
-      rgba(0, 0, 0, 0.25) calc(3rem + 2px),
-      transparent calc(3rem + 2px)
-    );
     box-shadow: 4px 8px 16px rgba(0, 0, 0, 0.4);
     font-family: "Patrick Hand", cursive;
     color: #2b2410;
+  }
+
+  /* three hole punches, spaced evenly from top to bottom */
+  .holes {
+    position: absolute;
+    left: 1.2rem;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+  }
+  .holes span {
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 50%;
+    background: #c68e56; /* the cork showing through the hole */
+    box-shadow: inset 2px 3px 4px rgba(0, 0, 0, 0.45);
+  }
+
+  /* the red vertical line */
+  .margin-line {
+    position: absolute;
+    left: 4rem;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #d9433a;
+  }
+
+  /* only this part scrolls, so the holes and the red line stay put */
+  .paper-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1.5rem 2.5rem 2rem 5.5rem;
   }
   .paper h1 {
     margin: 0 0 1.2rem;
@@ -236,17 +310,17 @@ import CommunityTab from "../components/CommunityTab.astro";
     margin: 0;
     padding: 0;
     list-style: none;
-    border-top: 1px solid rgba(0, 0, 0, 0.25);
+    border-top: 1px solid #5b8fd6; /* blue lines */
   }
   #board-list li {
     padding: 0.8rem 0;
     text-align: center;
     font-size: 1.7rem;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+    border-bottom: 1px solid #5b8fd6;
     cursor: pointer;
   }
   #board-list li:hover {
-    background: rgba(0, 0, 0, 0.05);
+    background: rgba(91, 143, 214, 0.1);
   }
 
   /* narrow screens: stack the notes above the paper */
