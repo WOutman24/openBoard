@@ -19,6 +19,21 @@ const { title } = Astro.props;
       href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Patrick+Hand&display=swap"
       rel="stylesheet"
     />
+    {
+      /* Dev only: pages like create-post draw React posts from a plain <script> (mountPost.jsx)
+         instead of a client:* island, so Astro never adds React's hot-reload setup and the .jsx
+         files throw "can't detect preamble". This adds that setup by hand. It has to run before
+         the page's own scripts, which is why it sits here in the head. */
+      import.meta.env.DEV && (
+        <script is:inline type="module">
+          import RefreshRuntime from "/@react-refresh";
+          RefreshRuntime.injectIntoGlobalHook(window);
+          window.$RefreshReg$ = () => {};
+          window.$RefreshSig$ = () => (type) => type;
+          window.__vite_plugin_react_preamble_installed__ = true;
+        </script>
+      )
+    }
   </head>
   <body>
     <slot />
